@@ -9,7 +9,7 @@ DATABASE_URL = os.getenv("DB_URL")
 
 # method to test connection
 def test_connection():
-  print("USING DB URL:", DATABASE_URL)
+  print("DB_URL set:", bool(DATABASE_URL))
   try:
     conn = psycopg2.connect(DATABASE_URL)
     print("Connected to database")
