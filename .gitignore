@@ -11,3 +11,8 @@ create_database.sql
 # Keep folder structure
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+
+# Build and cache files
+backend/__pycache__/
+frontend/.vite/
+data/notebooks/.ipynb_checkpoints/
