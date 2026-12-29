@@ -1,5 +1,6 @@
 <div align="center">
 <h1>EagleView</h1>
+<p><a href="https://github.com/scottlam01/EagleView/releases/latest"><img src="https://img.shields.io/github/v/release/scottlam01/EagleView" alt="Latest release"></a></p>
 <p>EagleView is a full-stack career intelligence platform for comparing career opportunities across U.S. metropolitan areas.  It uses data from occupation data from BEA and cost data from BLS to create general scores for different geographical regions called CBSAs.  </p>
 
 <a href="https://eagleview-career.vercel.app">EagleView<br>
@@ -110,6 +111,14 @@ While looking at different careers I was wondering *which areas would be the mos
 - Developed a scoring system that normalizes multiple labor-market metrics.
 - Implemented missing-data handling to prevent incomplete regional data from producing invalid scores.
   
+# Versions
+Each version has a [release page](https://github.com/scottlam01/EagleView/releases), and the full list is in the [changelog](CHANGELOG.md).
+
+To release a new version:
+1. Write what changed under "Unreleased" in `CHANGELOG.md`.
+2. Run `npm run release` in `frontend/`. It picks the next number from the commits since the last version: `feat` raises the middle number, `fix` raises the last one, and `feat!` raises the first.
+3. Commit the result as `chore(release): v1.1.0`, with your number. When it reaches `main`, GitHub Actions builds the frontend and publishes the release.
+
 # Future Improvements
 - Incorporate more recent BLS and BEA data to provide more current career insights.
 - Add additional career factors, such as industry growth and projected employment.

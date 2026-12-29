@@ -1,0 +1,22 @@
+# Changelog
+
+What changed in EagleView, newest first. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-29
+
+The first numbered version. It covers everything on the live site so far.
+
+### Added
+
+- Search for an occupation and a U.S. metro area. Typing a full state name lists the metros in that state.
+- A dashboard with wages, employment and cost of living for the metro you picked.
+- Demand, salary and cost scores, combined into one opportunity score, with a percentile against the other metros for that occupation.
+- Rankings for each score, and a chart of salary against demand that you can filter by state.
+- A methodology page that explains the formulas and data sources.
+- Notebooks that clean the BLS wage data and BEA cost-of-living data, and a script that loads them into PostgreSQL.
+
+### Security
+
+- Updated backend and frontend packages with known vulnerabilities.
