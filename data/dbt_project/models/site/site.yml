@@ -1,0 +1,108 @@
+version: 2
+
+# The four tables the API reads. Key columns can't be empty or repeated.
+models:
+  - name: areas
+    description: Metro areas in the BLS release
+    columns:
+      - name: cbsa_code
+        data_type: bigint
+        constraints: [{type: primary_key}]
+      - name: area_title
+        data_type: text
+        data_tests: [not_null]
+      - name: prim_state
+        data_type: text
+        data_tests: [not_null]
+
+  - name: occupations
+    description: Detailed occupations in the BLS release
+    columns:
+      - name: occ_code
+        data_type: text
+        constraints: [{type: primary_key}]
+      - name: occ_title
+        data_type: text
+        data_tests: [not_null]
+      - name: definition
+        data_type: text
+        data_tests:
+          # An occupation that is new in a release needs a definition, but the site works without it
+          - not_null:
+              config: {severity: warn}
+
+  - name: jobs
+    description: Employment and wages for each occupation in each metro. Empty means BLS hid the value
+    constraints:
+      # occ_code comes first because the dashboard loads every metro for one occupation
+      - type: primary_key
+        columns: [occ_code, cbsa_code]
+    columns:
+      - name: cbsa_code
+        data_type: bigint
+        data_tests:
+          - relationships:
+              arguments: {to: ref('areas'), field: cbsa_code}
+      - name: occ_code
+        data_type: text
+        data_tests:
+          - relationships:
+              arguments: {to: ref('occupations'), field: occ_code}
+      - name: tot_emp
+        data_type: double precision
+        data_tests: [positive]
+      - name: jobs_1000
+        data_type: double precision
+        data_tests: [positive]
+      - name: loc_quotient
+        data_type: double precision
+        data_tests: [positive]
+      - name: h_mean
+        data_type: double precision
+        data_tests: [positive]
+      - name: a_mean
+        data_type: double precision
+        data_tests: [positive]
+      - name: h_pct10
+        data_type: double precision
+        data_tests: [positive]
+      - name: h_pct25
+        data_type: double precision
+        data_tests: [positive]
+      - name: h_median
+        data_type: double precision
+        data_tests: [positive]
+      - name: h_pct75
+        data_type: double precision
+        data_tests: [positive]
+      - name: h_pct90
+        data_type: double precision
+        data_tests: [positive]
+      - name: a_pct10
+        data_type: double precision
+        data_tests: [positive]
+      - name: a_pct25
+        data_type: double precision
+        data_tests: [positive]
+      - name: a_median
+        data_type: double precision
+        data_tests: [positive]
+      - name: a_pct75
+        data_type: double precision
+        data_tests: [positive]
+      - name: a_pct90
+        data_type: double precision
+        data_tests: [positive]
+
+  - name: rpp
+    description: Regional price levels, where 100 is the U.S. average. Some metros have none
+    columns:
+      - name: cbsa_code
+        data_type: bigint
+        constraints: [{type: primary_key}]
+      - name: rpp_all
+        data_type: double precision
+        data_tests: [not_null, positive]
+      - name: rpp_housing
+        data_type: double precision
+        data_tests: [not_null, positive]

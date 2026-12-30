@@ -1,6 +1,5 @@
 import pytest
 
-from pipeline.build_tables import build_tables
 import pipeline.sources as sources
 from pipeline.sources import (
   download_prices, read_price_file, read_price_release, read_wage_file, read_wage_release,
@@ -22,17 +21,6 @@ def test_a_zip_without_the_metro_file_is_an_error(tmp_path):
   write_wage_zip(tmp_path / "wages.zip", names=())
   with pytest.raises(ValueError, match="found 0"):
     read_wage_file(tmp_path / "wages.zip")
-
-
-def test_build_tables_reads_both_downloads(tmp_path):
-  write_wage_zip(tmp_path / "oesm23ma.zip")
-  write_price_zip(tmp_path / "MARPP.zip")
-  tables = build_tables(2023, tmp_path)
-  assert {name: len(table) for name, table in tables.items()} == {
-    "areas": 1, "occupations": 1, "jobs": 1, "rpp": 2,
-  }
-  assert tables["jobs"]["a_median"].isna().all()
-  assert tables["rpp"].loc[1].tolist() == [10180, 90.5, 73.7]
 
 
 def test_releases_come_from_the_files(tmp_path):

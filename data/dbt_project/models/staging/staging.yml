@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: stg_release
+    description: The BLS and BEA releases this build uses, in one row
+    columns:
+      - name: wage_release
+        data_tests: [not_null]
+      - name: price_release
+        data_tests: [not_null]
+      - name: price_year
+        data_tests: [not_null]
+  - name: stg_wages
+    description: The BLS release with real numbers, for detailed occupations only
+  - name: stg_prices
+    description: The BEA release for one year, with real numbers
+
+unit_tests:
+  - name: hidden_wages_are_missing_and_never_zero
+    model: stg_wages
+    given:
+      - input: ref('stg_release')
+        rows: [{wage_release: "2023-05"}]
+      - input: source('raw', 'bls_wages')
+        rows:
+          - {release: "2023-05", area: "1", occ_code: a, o_group: detailed, a_median: "133,340", tot_emp: "50"}
+          - {release: "2023-05", area: "1", occ_code: b, o_group: detailed, a_median: "*", tot_emp: "**"}
+          - {release: "2023-05", area: "1", occ_code: c, o_group: detailed, a_median: "#", tot_emp: ""}
+          - {release: "2023-05", area: "1", occ_code: d, o_group: major, a_median: "1", tot_emp: "1"}
+          - {release: "2021-05", area: "1", occ_code: e, o_group: detailed, a_median: "1", tot_emp: "1"}
+    expect:
+      rows:
+        - {occ_code: a, a_median: 133340, tot_emp: 50}
+        - {occ_code: b, a_median: null, tot_emp: null}
+        - {occ_code: c, a_median: null, tot_emp: null}
+
+  - name: prices_use_the_newest_year_up_to_the_wages
+    model: stg_release
+    overrides:
+      vars: {wage_release: null}
+    given:
+      - input: source('raw', 'bls_wages')
+        rows: [{release: "2023-05"}, {release: "2026-05"}]
+      - input: source('raw', 'bea_prices')
+        rows:
+          - {release: 2025-12-11, year: 2026}
+          - {release: 2026-12-10, year: 2024}
+          - {release: 2026-12-10, year: 2025}
+    expect:
+      rows: [{wage_release: "2026-05", price_release: 2026-12-10, price_year: 2025}]

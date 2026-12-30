@@ -2,6 +2,7 @@
 
     python -m pipeline.load_raw wages 2023
     python -m pipeline.load_raw prices
+    python -m pipeline.load_raw definitions
 """
 import argparse
 import io
@@ -9,6 +10,7 @@ import os
 import time
 from pathlib import Path
 
+import pandas as pd
 import psycopg2
 from dotenv import load_dotenv
 
@@ -22,6 +24,10 @@ SCHEMA_FILE = DATA_DIR / "sql" / "create_raw_tables.sql"
 
 WAGE_TABLE = "raw.bls_wages"
 PRICE_TABLE = "raw.bea_prices"
+DEFINITION_TABLE = "raw.occupation_definitions"
+
+# The classification that BLS wage files have used since 2021
+DEFINITION_RELEASE = "2018"
 
 # Any fixed number works, as long as nothing else in this database locks on it
 SCHEMA_LOCK = 20260101
@@ -47,6 +53,11 @@ def prepare_prices(path):
   rows["geo_fips"] = rows["geo_fips"].str.strip(' "')
   rows["description"] = rows["description"].str.strip()
   return read_price_release(path), rows
+
+
+def prepare_definitions(path):
+  """Return the release and rows of the definitions CSV, ready for its raw table."""
+  return DEFINITION_RELEASE, pd.read_csv(path, dtype=str)
 
 
 def fetch_prices(path):
@@ -145,6 +156,7 @@ def main():
   wages = sources.add_parser("wages", help="load a BLS zip from data/raw")
   wages.add_argument("year", type=int, help="year of the file, such as 2023")
   sources.add_parser("prices", help="download BEA's latest price file and load it")
+  sources.add_parser("definitions", help="load occupation_definitions.csv from data/raw")
   args = parser.parse_args()
 
   # A DB_URL that is already set wins over the one in the file
@@ -154,9 +166,12 @@ def main():
   if args.source == "wages":
     path = RAW_DIR / f"oesm{args.year % 100:02d}ma.zip"
     loaded = load_file(database_url, WAGE_TABLE, prepare_wages, path)
-  else:
+  elif args.source == "prices":
     path = RAW_DIR / "MARPP.zip"
     loaded = load_file(database_url, PRICE_TABLE, fetch_prices, path)
+  else:
+    path = RAW_DIR / "occupation_definitions.csv"
+    loaded = load_file(database_url, DEFINITION_TABLE, prepare_definitions, path)
   print(f"{args.source}: {loaded:,} rows loaded")
 
 

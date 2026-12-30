@@ -16,3 +16,9 @@ create_database.sql
 backend/__pycache__/
 frontend/.vite/
 data/notebooks/.ipynb_checkpoints/
+
+# dbt output
+data/dbt_project/target/
+data/dbt_project/.user.yml
+logs/
+.venv-data/

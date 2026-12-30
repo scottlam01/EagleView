@@ -1,0 +1,21 @@
+name: eagleview
+version: "1.0"
+config-version: 2
+profile: eagleview
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Builds this BLS release instead of the newest one that is loaded, such as 2023-05
+  wage_release: null
+
+models:
+  eagleview:
+    staging:
+      +materialized: view
+    site:
+      +materialized: table
+      # Stops the build when a column or type changes
+      +contract:
+        enforced: true
