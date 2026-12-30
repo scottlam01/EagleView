@@ -24,13 +24,17 @@ PRICE_CSV = """GeoFIPS,GeoName,LineCode,Description,2022,2023
 """
 
 
-def write_wage_zip(path, names=("oesm23ma/MSA_M2023_dl.xlsx",)):
-  """Save a one-row BLS file under each name, next to the nonmetro file BLS also ships."""
+def write_wage_zip(path, names=("oesm23ma/MSA_M2023_dl.xlsx",), **changes):
+  """Save a one-row BLS file under each name, next to the nonmetro file BLS also ships.
+
+  Changes are values for the row, by column name.
+  """
   row = {
     **{column: "1,000" for column in WAGE_FILE_COLUMNS},
     "AREA": "10180", "AREA_TITLE": "Abilene, TX", "PRIM_STATE": "TX",
     "OCC_CODE": "29-1141", "OCC_TITLE": "Registered Nurses", "O_GROUP": "detailed",
     "A_MEDIAN": "*",
+    **changes,
   }
   sheet = io.BytesIO()
   pd.DataFrame([row]).to_excel(sheet, index=False)

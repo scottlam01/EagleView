@@ -68,10 +68,10 @@ CREATE TABLE IF NOT EXISTS raw.occupation_definitions (
 	PRIMARY KEY (release, occ_code)
 );
 
--- one row per attempt to load a file, including the ones that failed
+-- one row per attempt to load a file or update the site, including the ones that failed
 CREATE TABLE IF NOT EXISTS pipeline_runs (
 	run_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-	source TEXT NOT NULL,	-- the raw table being loaded
+	source TEXT NOT NULL,	-- the raw table being loaded, or site when the site's tables are replaced
 	release TEXT,			-- empty when the file failed before its release was read
 	started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 	duration_seconds FLOAT,
@@ -80,5 +80,6 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
 	rows_read INT,
 	rows_replaced INT,		-- rows of the same release that were there before
 	rows_loaded INT,
-	error TEXT
+	error TEXT,
+	details JSONB			-- for site runs: price release, row counts and missing values, old and new
 );

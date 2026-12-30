@@ -42,6 +42,8 @@ def test_models_build_the_site_tables(raw_tables):
 @needs_database
 @pytest.mark.parametrize("change, failed", [
   ("SET a_pct75 = '-5'", "positive_jobs_a_pct75"),
+  # A hidden wage that was turned into 0 on the way
+  ("SET a_median = '0'", "positive_jobs_a_median"),
   ("SET a_pct25 = '9,999'", "percentiles_in_order"),
   ("SET tot_emp = 'n/a'", "jobs"),
   ("SET area_title = NULL", "not_null_areas_area_title"),
