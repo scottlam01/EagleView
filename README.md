@@ -1,7 +1,7 @@
 <div align="center">
 <h1>EagleView</h1>
 <p><a href="https://github.com/scottlam01/EagleView/releases/latest"><img src="https://img.shields.io/github/v/release/scottlam01/EagleView" alt="Latest release"></a> <a href="https://github.com/scottlam01/EagleView/actions/workflows/ci.yml"><img src="https://github.com/scottlam01/EagleView/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a></p>
-<p>EagleView is a full-stack career intelligence platform for comparing career opportunities across U.S. metropolitan areas.  It uses data from occupation data from BEA and cost data from BLS to create general scores for different geographical regions called CBSAs.  </p>
+<p>EagleView is a full-stack career intelligence platform for comparing career opportunities across U.S. metropolitan areas.  It uses occupation data from BLS and cost data from BEA to create general scores for different geographical regions called CBSAs.  </p>
 
 <a href="https://eagleview-career.vercel.app">EagleView<br>
   <img src="docs/dashboard.PNG" alt="EagleView Dashboard" width="900">
