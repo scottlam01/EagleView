@@ -4,6 +4,10 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+
+- Searches and dashboards load faster, because the API reuses its database connections.
+
 ### Fixed
 
 - Dashboard and methodology links open directly, and still work after a refresh.
