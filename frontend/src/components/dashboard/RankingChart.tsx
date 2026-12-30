@@ -121,19 +121,18 @@ export default function RankingChart(
       cbsa: `${cbsa.area_title}`,
       score: cbsa[scoreType],
     }));
-  const [sortedData, setSortedData] = useState(data); // have to put after creating data
+
+  // worked out on every render so the rows always match the current occupation
+  const sortedData = sortData(data, { sortBy, reversed: reverseSortDirection, search });
 
   const setSorting = (field: keyof RowData) => {
     const reversed = field === sortBy ? !reverseSortDirection : false;
     setReverseSortDirection(reversed);
     setSortBy(field);
-    setSortedData(sortData(data, { sortBy: field, reversed, search }));
   };
   
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const { value } = event.currentTarget;
-    setSearch(value);
-    setSortedData(sortData(data, { sortBy, reversed: reverseSortDirection, search: value }));
+    setSearch(event.currentTarget.value);
   };
 
   const rows = sortedData.map((row) => (
@@ -192,7 +191,7 @@ export default function RankingChart(
             rows
           ) : (
             <Table.Tr>
-              <Table.Td colSpan={Object.keys(data[0]).length}>
+              <Table.Td colSpan={3}>
                 <Text fw={500} ta="center">
                   Nothing found
                 </Text>
