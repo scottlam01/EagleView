@@ -7,7 +7,7 @@ type HighlightsCardProps = {
 };
 
 // formats money amounts, returns N/A if null
-export function formatCurrency(value: number | null): string {
+function formatCurrency(value: number | null): string {
   if (value === null) {
     return "N/A";
   }
@@ -20,7 +20,7 @@ export function formatCurrency(value: number | null): string {
 }
 
 // formats numbers, returns N/A if null
-export function formatNumber(
+function formatNumber(
   value: number | null,
   decimals: number = 0
 ): string {
