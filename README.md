@@ -111,8 +111,21 @@ While looking at different careers I was wondering *which areas would be the mos
 - Developed a scoring system that normalizes multiple labor-market metrics.
 - Implemented missing-data handling to prevent incomplete regional data from producing invalid scores.
   
+# Building the Data
+One command turns the BLS and BEA downloads into the four tables the site uses.
+
+1. From the [BLS tables page](https://www.bls.gov/oes/tables.htm), download the May 2023 "Metropolitan and nonmetropolitan area" file, `oesm23ma.zip`.
+2. Download BEA's [`MARPP.zip`](https://apps.bea.gov/regional/zip/MARPP.zip), which has regional prices for every year.
+3. Put both in `data/raw/` without unzipping them, then run this from `data/`, in the environment from [Running the Tests](#running-the-tests):
+
+```
+python -m pipeline.build_tables 2023
+```
+
+The tables are saved as CSV files in `data/processed/`. Values that BLS hides (`*`, `**` and `#`) stay empty and never become 0. BEA revises earlier years, so a newer download can give slightly different 2023 prices from the ones on the site.
+
 # Running the Tests
-The tests cover the scoring math and every API route. They use a stand-in for the database, so no connection is needed. GitHub Actions runs them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
+The tests cover the scoring math, every API route and the data cleaning. They use a stand-in for the database, so no connection is needed. GitHub Actions runs them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
 
 ```
 python -m venv .venv

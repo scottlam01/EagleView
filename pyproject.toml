@@ -1,10 +1,11 @@
 [tool.pytest.ini_options]
-# The backend imports its own files by name, such as "from scoring import ..."
-pythonpath = ["backend"]
-testpaths = ["backend/tests"]
+# The backend imports its own files by name, such as "from scoring import ...",
+# and the data code is imported as "from pipeline.clean import ..."
+pythonpath = ["backend", "data"]
+testpaths = ["backend/tests", "data/tests"]
 
 [tool.ruff]
-# The notebooks move into Python modules in the data pipeline work
+# The notebook that is left is exploration, not code the site runs
 extend-exclude = ["*.ipynb"]
 
 [tool.ruff.lint]
