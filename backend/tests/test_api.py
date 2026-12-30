@@ -144,6 +144,28 @@ def test_dashboard_returns_the_arecibo_inspectors_pair(client, use_rows):
   assert response.json()["cur_cbsa"]["cbsa_code"] == 11640
   assert connection.queries[0][1] == ("51-9061", 11640)
 
+# BLS lists chiropractors in Los Angeles with employment but no wages
+def test_dashboard_keeps_employment_when_one_metro_has_no_wages(client, use_rows):
+  selected = (
+    "Chiropractors", "Treat patients.", "Los Angeles, CA",
+    900, 0.4, 1.0, None, None, None, None, None, 115.0, 170.0,
+  )
+  no_wages = METRO_ROWS[1][:6] + (None,) * 3 + METRO_ROWS[1][9:]
+  use_rows([selected], [METRO_ROWS[0], no_wages])
+
+  response = client.get(f"/dashboard/{CHIROPRACTORS}/31080")
+  data = response.json()
+
+  assert response.status_code == 200
+  assert data["cur_cbsa"]["tot_emp"] == 900
+  for name in ["h_median", "a_pct25", "a_median", "a_pct75", "real_salary"]:
+    assert data["cur_cbsa"][name] is None
+  assert data["scores"]["demand_score"] == 33.3
+  for name in ["salary_score", "salary_percentile", "opportunity_score", "opportunity_percentile"]:
+    assert data["scores"][name] is None
+  # The metro that has wages is still scored
+  assert data["all_cbsa"][0]["salary_score"] == 100
+
 def test_dashboard_keeps_scores_missing_when_no_metro_has_a_wage(client, use_rows):
   selected = SELECTED_ROW[:6] + (None,) * 5 + SELECTED_ROW[11:]
   metros = [row[:6] + (None,) * 3 + row[9:] for row in METRO_ROWS]
