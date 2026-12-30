@@ -1,6 +1,6 @@
 <div align="center">
 <h1>EagleView</h1>
-<p><a href="https://github.com/scottlam01/EagleView/releases/latest"><img src="https://img.shields.io/github/v/release/scottlam01/EagleView" alt="Latest release"></a></p>
+<p><a href="https://github.com/scottlam01/EagleView/releases/latest"><img src="https://img.shields.io/github/v/release/scottlam01/EagleView" alt="Latest release"></a> <a href="https://github.com/scottlam01/EagleView/actions/workflows/ci.yml"><img src="https://github.com/scottlam01/EagleView/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a></p>
 <p>EagleView is a full-stack career intelligence platform for comparing career opportunities across U.S. metropolitan areas.  It uses data from occupation data from BEA and cost data from BLS to create general scores for different geographical regions called CBSAs.  </p>
 
 <a href="https://eagleview-career.vercel.app">EagleView<br>
@@ -112,7 +112,7 @@ While looking at different careers I was wondering *which areas would be the mos
 - Implemented missing-data handling to prevent incomplete regional data from producing invalid scores.
   
 # Running the Tests
-The tests cover the scoring math and every API route. They use a stand-in for the database, so no connection is needed. From the repo root, with Python 3.14:
+The tests cover the scoring math and every API route. They use a stand-in for the database, so no connection is needed. GitHub Actions runs them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
 
 ```
 python -m venv .venv

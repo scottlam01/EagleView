@@ -57,6 +57,7 @@ python-dateutil==4.0.0
 pyzmq==27.3.0
 requests==2.34.2
 rich==15.0.0
+ruff==0.17.8
 seaborn==0.13.2
 sortedcontainers==2.4.0
 SQLAlchemy==2.1.10
