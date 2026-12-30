@@ -12,6 +12,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 - The dashboard says when a metro and occupation have no data, or when the request fails, and links back to search.
 - The dashboard explains why a salary and its scores are missing when BLS did not publish the wage.
 - The methodology page shows the salary and cost formulas the scores actually use. The scores have not changed.
+- The BEA link on the methodology page goes to the BEA data.
 
 ## [1.0.0] - 2026-12-29
 
