@@ -4,6 +4,10 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- `add_keys.sql` adds the primary and foreign keys that the live tables were missing.
+
 ### Changed
 
 - Searches and dashboards load faster, because the API reuses its database connections.
@@ -16,6 +20,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 - The dashboard says when a metro and occupation have no data, or when the request fails, and links back to search.
 - The dashboard explains why a salary and its scores are missing when BLS did not publish the wage.
 - The methodology page shows the salary and cost formulas the scores actually use. The scores have not changed.
+- `create_tables.sql` creates the occupation definition column that the dashboard reads.
 - The BEA link on the methodology page goes to the BEA data.
 
 ## [1.0.0] - 2026-12-29

@@ -2,20 +2,21 @@
 
 -- parent
 CREATE TABLE areas (
-	cbsa_code INT PRIMARY KEY,
+	cbsa_code BIGINT PRIMARY KEY,
 	area_title TEXT,
 	prim_state TEXT
 );
 -- parent
 CREATE TABLE occupations (
 	occ_code TEXT PRIMARY KEY,
-	occ_title TEXT
+	occ_title TEXT,
+	definition TEXT
 );
 -- child of areas and occupations
 CREATE TABLE jobs (
-	cbsa_code INT,
+	cbsa_code BIGINT,
 	occ_code TEXT,
-	tot_emp INT,
+	tot_emp FLOAT,
 	jobs_1000 FLOAT,
 	loc_quotient FLOAT,
 	h_mean FLOAT,
@@ -31,7 +32,8 @@ CREATE TABLE jobs (
 	a_pct75 FLOAT,
 	a_pct90 FLOAT,
 
-	PRIMARY KEY (cbsa_code, occ_code),
+	-- occ_code comes first because the dashboard loads every metro for one occupation
+	PRIMARY KEY (occ_code, cbsa_code),
 	FOREIGN KEY (cbsa_code)
 		REFERENCES areas(cbsa_code),
 	FOREIGN KEY (occ_code) 
@@ -40,7 +42,7 @@ CREATE TABLE jobs (
 -- no foreign key constraint for rpp.cbsa_code -> areas.cbsa_code 
 -- some CBSA codes may not exist in the areas table and vice versa
 CREATE TABLE rpp (
-	cbsa_code INT PRIMARY KEY,
+	cbsa_code BIGINT PRIMARY KEY,
 	rpp_all FLOAT,
 	rpp_housing FLOAT
 );
