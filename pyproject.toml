@@ -2,3 +2,11 @@
 # The backend imports its own files by name, such as "from scoring import ..."
 pythonpath = ["backend"]
 testpaths = ["backend/tests"]
+
+[tool.ruff]
+# The notebooks move into Python modules in the data pipeline work
+extend-exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+# Broken imports, syntax errors, unused names and common mistakes
+select = ["E4", "E7", "E9", "F"]

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from database import get_connection
 from fastapi.middleware.cors import CORSMiddleware
-from states import STATE_MAP, STATE_NAMES
+from states import STATE_MAP
 from scoring import (
   calculate_demand_score,
   calculate_salary_score,
