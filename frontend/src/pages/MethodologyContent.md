@@ -3,7 +3,7 @@
 **Source:** U.S. Bureau of Labor Statistics (BLS), *Occupational Employment and Wage Statistics (OEWS)* — [BLS Occupational Employment and Wage Statistics](https://www.bls.gov/oes/tables.htm)
 
 #### Regional price parity data ####
-**Source:** U.S. Bureau of Economic Analysis (BEA), *Regional Price Parities: State and Metro Area* — [BEA Regional Price Parities](https://www.bls.gov/oes/tables.htm)
+**Source:** U.S. Bureau of Economic Analysis (BEA), *Regional Price Parities: State and Metro Area* — [BEA Regional Price Parities](https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area)
 
 
 # 2. Preprocessing
