@@ -9,7 +9,7 @@ type MarketDetailsCardProps = {
 }
 
 // formats money amounts, returns N/A if null
-export function formatCurrency(value: number | null): string {
+function formatCurrency(value: number | null): string {
   if (value === null) {
     return "N/A";
   }
