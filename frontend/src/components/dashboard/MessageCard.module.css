@@ -1,0 +1,9 @@
+.messageCard {
+  height: auto;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.messageCard p {
+  margin: 0.5rem 0 1rem;
+}

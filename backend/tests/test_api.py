@@ -123,6 +123,27 @@ def test_dashboard_returns_the_metro_with_its_scores(client, use_rows):
   assert len(data["all_cbsa"]) == 2
   assert connection.is_closed
 
+def test_dashboard_returns_404_when_the_pair_has_no_record(client, use_rows):
+  connection = use_rows([])
+
+  response = client.get(f"/dashboard/{CHIROPRACTORS}/99999")
+
+  assert response.status_code == 404
+  assert response.json() == {"detail": "No data found"}
+  assert connection.is_closed
+
+# This pair was once reported as "no data found"
+def test_dashboard_returns_the_arecibo_inspectors_pair(client, use_rows):
+  selected = ("Inspectors", "Inspect products.", "Arecibo, PR") + SELECTED_ROW[3:]
+  metros = [(11640, "Arecibo, PR", "PR") + METRO_ROWS[0][3:], METRO_ROWS[1]]
+  connection = use_rows([selected], metros)
+
+  response = client.get("/dashboard/51-9061/11640")
+
+  assert response.status_code == 200
+  assert response.json()["cur_cbsa"]["cbsa_code"] == 11640
+  assert connection.queries[0][1] == ("51-9061", 11640)
+
 def test_dashboard_keeps_scores_missing_when_no_metro_has_a_wage(client, use_rows):
   selected = SELECTED_ROW[:6] + (None,) * 5 + SELECTED_ROW[11:]
   metros = [row[:6] + (None,) * 3 + row[9:] for row in METRO_ROWS]

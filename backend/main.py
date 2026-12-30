@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from database import get_connection
 from fastapi.middleware.cors import CORSMiddleware
 from states import STATE_MAP
@@ -160,7 +160,7 @@ def get_detail_data(occ_code: str, cbsa_code: int):
   if not q1row:
     cur.close()
     conn.close()
-    return {"error": "No data found"}
+    raise HTTPException(status_code=404, detail="No data found")
 
   # 2. Query all CBSA statistics for charting/scoring
   cur.execute("""

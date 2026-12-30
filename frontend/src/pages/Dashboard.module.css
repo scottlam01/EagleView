@@ -19,6 +19,13 @@
   min-height: 80vh;
 }
 
+.message {
+  flex: 1;
+  background-color: #ffffff;
+  margin: 0 10rem;
+  padding: 1rem 0.5rem;
+}
+
 .summaryCardContainer {
   grid-column: span 2;
 }
