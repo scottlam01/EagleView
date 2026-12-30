@@ -6,6 +6,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 ### Added
 
+- One command builds the data tables from the BLS and BEA downloads, with tests for the cleaning. It replaces the preprocessing notebook.
 - `add_keys.sql` adds the primary and foreign keys that the live tables were missing.
 
 ### Changed
