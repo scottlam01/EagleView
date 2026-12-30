@@ -1,6 +1,7 @@
 import Card from "../ui/Card";
 import styles from "./HighlightsCard.module.css";
 import { type DashboardData } from "../../pages/Dashboard";
+import { MISSING_WAGE_REASON } from "./missingWage";
 
 type HighlightsCardProps = {
   dashboardData: DashboardData;
@@ -35,6 +36,8 @@ export default function HighlightsCard({
   dashboardData,
 }: HighlightsCardProps){
 
+  const isWageMissing = dashboardData.cur_cbsa.a_median === null;
+
   return (
     <Card className={styles.highlightsCard}>
 
@@ -42,7 +45,9 @@ export default function HighlightsCard({
         <p className={styles.number}>{formatCurrency(dashboardData.cur_cbsa.a_median)}</p>
         <p className={styles.title}>Median Salary</p>
         <p className={styles.explanation}>
-          Typical annual salary for this occupation in this metro area.
+          {isWageMissing
+            ? `BLS didn't publish a median wage here. ${MISSING_WAGE_REASON}`
+            : "Typical annual salary for this occupation in this metro area."}
         </p>
       </div>
 
@@ -50,7 +55,9 @@ export default function HighlightsCard({
         <p className={styles.number}>{formatCurrency(dashboardData.cur_cbsa.real_salary)}</p>
         <p className={styles.title}>Real Salary</p>
         <p className={styles.explanation}>
-          Adjusted median salary based on local cost of living, calculated using the Cost Index.
+          {isWageMissing
+            ? "Unavailable without a median salary."
+            : "Adjusted median salary based on local cost of living, calculated using the Cost Index."}
         </p>
       </div>
 

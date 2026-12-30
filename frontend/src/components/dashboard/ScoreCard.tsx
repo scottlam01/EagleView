@@ -3,6 +3,7 @@ import styles from "./ScoreCard.module.css";
 import { type DashboardData } from "../../pages/Dashboard";
 import { useState } from 'react';
 import RankingChart from "./RankingChart";
+import { MISSING_WAGE_REASON } from "./missingWage";
 import { Button, SegmentedControl } from '@mantine/core';
 import classes from './ScoreCard.module.css';
 
@@ -93,7 +94,7 @@ export default function ScoreCard({
         <div>
           {dashboardData.scores.salary_percentile !== null
           ? `Outperforms ${dashboardData.scores.salary_percentile}% of metros — Score: ${dashboardData.scores.salary_score}`
-          : "Score unavailable — required data is missing for this metro area."}
+          : `Score unavailable — BLS didn't publish every wage it needs for this metro area. ${MISSING_WAGE_REASON}`}
         </div>
         <RankingChart dashboardData={dashboardData} scoreType={"salary_score"} ></RankingChart>
       </div>

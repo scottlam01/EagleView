@@ -1,6 +1,7 @@
 import Card from "../ui/Card";
 import styles from "./ScoreRingsCard.module.css";
 import { type DashboardData } from "../../pages/Dashboard";
+import { MISSING_WAGE_REASON } from "./missingWage";
 import { Center, RingProgress, Tooltip } from '@mantine/core';
 
 type ScoreRingsCardProps = {
@@ -93,7 +94,7 @@ export default function ScoreRingsCard({
               label={
                 dashboardData.scores.salary_percentile !== null
                   ? "Percentile ranking of this area's Salary Score compared to other metro areas."
-                  : "Salary percentile unavailable because one or more salary metrics are missing."
+                  : `Salary percentile unavailable because BLS didn't publish every wage it needs. ${MISSING_WAGE_REASON}`
               }
               withArrow
               styles={{
