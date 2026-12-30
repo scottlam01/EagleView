@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,16 +20,12 @@ METRO_ROWS = [
 ]
 
 
-# Stands in for a Postgres connection: gives back prepared rows, one list for
+# Stands in for a Postgres cursor: gives back prepared rows, one list for
 # each query, and keeps the queries it was sent
-class FakeConnection:
+class FakeCursor:
   def __init__(self, *results):
     self.results = list(results)
     self.queries = []
-    self.is_closed = False
-
-  def cursor(self):
-    return self
 
   def execute(self, sql, values=()):
     self.queries.append((sql, values))
@@ -39,21 +37,23 @@ class FakeConnection:
   def fetchone(self):
     return self.rows[0] if self.rows else None
 
-  def close(self):
-    self.is_closed = True
-
 
 @pytest.fixture
 def client():
   return TestClient(main.app)
 
-# makes the API use a FakeConnection that returns the given rows
+# makes the API use a FakeCursor that returns the given rows
 @pytest.fixture
 def use_rows(monkeypatch):
   def set_rows(*results):
-    connection = FakeConnection(*results)
-    monkeypatch.setattr(main, "get_connection", lambda: connection)
-    return connection
+    cursor = FakeCursor(*results)
+
+    @contextmanager
+    def get_cursor():
+      yield cursor
+
+    monkeypatch.setattr(main, "get_cursor", get_cursor)
+    return cursor
   return set_rows
 
 
@@ -63,47 +63,46 @@ def test_root_says_the_server_is_running(client):
   assert response.json() == {"message": "server is running"}
 
 def test_occupations_searches_by_part_of_the_title(client, use_rows):
-  connection = use_rows([(CHIROPRACTORS, "Chiropractors")])
+  cursor = use_rows([(CHIROPRACTORS, "Chiropractors")])
 
   response = client.get("/occupations", params={"q": "chiro"})
 
   assert response.json() == [{"occ_code": CHIROPRACTORS, "occ_title": "Chiropractors"}]
-  assert connection.queries[0][1] == ("%chiro%",)
-  assert connection.is_closed
+  assert cursor.queries[0][1] == ("%chiro%",)
 
 def test_areas_searches_by_part_of_the_name(client, use_rows):
-  connection = use_rows([(14260, "Boise City, ID")])
+  cursor = use_rows([(14260, "Boise City, ID")])
 
   response = client.get("/areas", params={"q": "boise"})
 
   assert response.json() == [{"cbsa_code": 14260, "area_title": "Boise City, ID"}]
-  assert connection.queries[0][1] == ("%boise%",)
+  assert cursor.queries[0][1] == ("%boise%",)
 
 def test_areas_lists_a_state_when_its_full_name_is_typed(client, use_rows):
-  connection = use_rows([(14260, "Boise City, ID")])
+  cursor = use_rows([(14260, "Boise City, ID")])
 
   response = client.get("/areas", params={"q": " Idaho "})
 
   assert response.json() == [{"cbsa_code": 14260, "area_title": "Boise City, ID"}]
-  assert connection.queries[0][1] == ("ID",)
+  assert cursor.queries[0][1] == ("ID",)
 
 @pytest.mark.parametrize("exists", [True, False])
 def test_validate_search_says_whether_the_pair_exists(client, use_rows, exists):
-  connection = use_rows([(exists,)])
+  cursor = use_rows([(exists,)])
 
   response = client.get(
     "/validate_search", params={"cbsa_code": "14260", "occ_code": CHIROPRACTORS}
   )
 
   assert response.json() is exists
-  assert connection.queries[0][1] == ("14260", CHIROPRACTORS)
+  assert cursor.queries[0][1] == ("14260", CHIROPRACTORS)
 
 @pytest.mark.parametrize("path", ["/occupations", "/areas", "/validate_search"])
 def test_search_routes_need_their_parameters(client, path):
   assert client.get(path).status_code == 422
 
 def test_dashboard_returns_the_metro_with_its_scores(client, use_rows):
-  connection = use_rows([SELECTED_ROW], METRO_ROWS)
+  use_rows([SELECTED_ROW], METRO_ROWS)
 
   response = client.get(f"/dashboard/{CHIROPRACTORS}/14260")
   data = response.json()
@@ -121,28 +120,26 @@ def test_dashboard_returns_the_metro_with_its_scores(client, use_rows):
     "opportunity_score": 46.7, "opportunity_percentile": 0,
   }
   assert len(data["all_cbsa"]) == 2
-  assert connection.is_closed
 
 def test_dashboard_returns_404_when_the_pair_has_no_record(client, use_rows):
-  connection = use_rows([])
+  use_rows([])
 
   response = client.get(f"/dashboard/{CHIROPRACTORS}/99999")
 
   assert response.status_code == 404
   assert response.json() == {"detail": "No data found"}
-  assert connection.is_closed
 
 # This pair was once reported as "no data found"
 def test_dashboard_returns_the_arecibo_inspectors_pair(client, use_rows):
   selected = ("Inspectors", "Inspect products.", "Arecibo, PR") + SELECTED_ROW[3:]
   metros = [(11640, "Arecibo, PR", "PR") + METRO_ROWS[0][3:], METRO_ROWS[1]]
-  connection = use_rows([selected], metros)
+  cursor = use_rows([selected], metros)
 
   response = client.get("/dashboard/51-9061/11640")
 
   assert response.status_code == 200
   assert response.json()["cur_cbsa"]["cbsa_code"] == 11640
-  assert connection.queries[0][1] == ("51-9061", 11640)
+  assert cursor.queries[0][1] == ("51-9061", 11640)
 
 # BLS lists chiropractors in Los Angeles with employment but no wages
 def test_dashboard_keeps_employment_when_one_metro_has_no_wages(client, use_rows):

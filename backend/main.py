@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException
-from database import get_connection
+from database import get_cursor
 from fastapi.middleware.cors import CORSMiddleware
 from monitoring import start_error_tracking
 from states import STATE_MAP
@@ -39,19 +39,14 @@ def root():
 # search for occupations by title
 @app.get("/occupations")
 def get_jobs(q: str):
-  conn = get_connection()
-  cur = conn.cursor()
-
-  cur.execute("""
-      SELECT DISTINCT occ_code, occ_title
-      FROM occupations
-      WHERE occ_title ILIKE %s
-      ORDER BY occ_title;
-  """, (f"%{q}%",))
-
-  results = cur.fetchall()
-  cur.close()
-  conn.close()
+  with get_cursor() as cur:
+    cur.execute("""
+        SELECT DISTINCT occ_code, occ_title
+        FROM occupations
+        WHERE occ_title ILIKE %s
+        ORDER BY occ_title;
+    """, (f"%{q}%",))
+    results = cur.fetchall()
 
   return [
     {"occ_code": r[0], "occ_title": r[1]}
@@ -62,33 +57,26 @@ def get_jobs(q: str):
 # cities by area_title
 @app.get("/areas")
 def get_areas(q: str):
-  conn = get_connection()
-  cur = conn.cursor()
-
   # Check if user typed a full state name
   search = q.lower().strip()
   state = STATE_MAP.get(search)
 
-  if state:
+  with get_cursor() as cur:
+    if state:
       cur.execute("""
           SELECT cbsa_code, area_title
           FROM areas
           WHERE prim_state = %s
           ORDER BY area_title;
       """, (state,))
-      results = cur.fetchall()
-      cur.close()
-      conn.close()
-  else:
-    cur.execute("""
-        SELECT cbsa_code, area_title
-        FROM areas
-        WHERE area_title ILIKE %s
-        LIMIT 10;
-    """, (f"%{q}%",))
+    else:
+      cur.execute("""
+          SELECT cbsa_code, area_title
+          FROM areas
+          WHERE area_title ILIKE %s
+          LIMIT 10;
+      """, (f"%{q}%",))
     results = cur.fetchall()
-    cur.close()
-    conn.close()
 
   return [
       {"cbsa_code": r[0], "area_title": r[1]}
@@ -98,11 +86,9 @@ def get_areas(q: str):
 # -- Validate user's input when clicking search --
 @app.get("/validate_search")
 def validate_search(cbsa_code: str, occ_code: str):
-    
-  conn = get_connection()
-  cur = conn.cursor()
 
-  cur.execute("""
+  with get_cursor() as cur:
+    cur.execute("""
         SELECT EXISTS (
             SELECT 1
             FROM jobs
@@ -110,11 +96,7 @@ def validate_search(cbsa_code: str, occ_code: str):
             AND occ_code = %s
         );
     """, (cbsa_code, occ_code))
-
-  exists = cur.fetchone()[0]
-
-  cur.close()
-  conn.close()
+    exists = cur.fetchone()[0]
 
   return exists
 
@@ -122,81 +104,79 @@ def validate_search(cbsa_code: str, occ_code: str):
 @app.get("/dashboard/{occ_code}/{cbsa_code}")
 def get_detail_data(occ_code: str, cbsa_code: int):
 
-  conn = get_connection()
-  cur = conn.cursor()
+  with get_cursor() as cur:
+    # 1. Query current CBSA statistics
+    cur.execute("""
+        SELECT
+            o.occ_title,
+            o.definition,
+            a.area_title,
+            j.tot_emp,
+            j.jobs_1000,
+            j.loc_quotient,
+            j.h_median,
+            j.a_pct25,
+            j.a_median,
+            j.a_pct75,
 
-  # 1. Query current CBSA statistics
-  cur.execute("""
-      SELECT
-          o.occ_title,
-          o.definition,
-          a.area_title,
-          j.tot_emp,
-          j.jobs_1000,
-          j.loc_quotient,
-          j.h_median,
-          j.a_pct25,
-          j.a_median,
-          j.a_pct75,
+            CASE
+                WHEN r.rpp_all IS NOT NULL AND r.rpp_all != 0
+                THEN j.a_median / (r.rpp_all / 100.0)
+                ELSE NULL
+            END AS real_salary,
 
-          CASE
-              WHEN r.rpp_all IS NOT NULL AND r.rpp_all != 0
-              THEN j.a_median / (r.rpp_all / 100.0)
-              ELSE NULL
-          END AS real_salary,
+            r.rpp_all,
+            r.rpp_housing
 
-          r.rpp_all,
-          r.rpp_housing
+        FROM jobs j
+        LEFT JOIN rpp r
+          ON j.cbsa_code = r.cbsa_code
+        JOIN occupations o
+            ON j.occ_code = o.occ_code
+        JOIN areas a
+            ON j.cbsa_code = a.cbsa_code
 
-      FROM jobs j
-      LEFT JOIN rpp r
-        ON j.cbsa_code = r.cbsa_code
-      JOIN occupations o
-          ON j.occ_code = o.occ_code
-      JOIN areas a
-          ON j.cbsa_code = a.cbsa_code
+        WHERE j.occ_code = %s
+          AND j.cbsa_code = %s;
+    """, (occ_code, cbsa_code))
 
-      WHERE j.occ_code = %s
-        AND j.cbsa_code = %s;
-  """, (occ_code, cbsa_code))
+    q1row = cur.fetchone()
 
-  q1row = cur.fetchone()
+    # 2. Query all CBSA statistics for charting/scoring
+    q2rows = []
+    if q1row:
+      cur.execute("""
+          SELECT
+              j.cbsa_code,
+              a.area_title,
+              a.prim_state,
+
+              j.tot_emp,
+              j.jobs_1000,
+              j.loc_quotient,
+
+              j.a_median,
+              j.a_pct25,
+              j.a_pct75,
+
+              r.rpp_all,
+              r.rpp_housing
+
+          FROM jobs j
+
+          JOIN areas a
+              ON j.cbsa_code = a.cbsa_code
+
+          LEFT JOIN rpp r
+              ON j.cbsa_code = r.cbsa_code
+
+          WHERE j.occ_code = %s;
+      """, (occ_code,))
+
+      q2rows = cur.fetchall()
 
   if not q1row:
-    cur.close()
-    conn.close()
     raise HTTPException(status_code=404, detail="No data found")
-
-  # 2. Query all CBSA statistics for charting/scoring
-  cur.execute("""
-      SELECT
-          j.cbsa_code,
-          a.area_title,
-          a.prim_state,
-
-          j.tot_emp,
-          j.jobs_1000,
-          j.loc_quotient,
-
-          j.a_median,
-          j.a_pct25,
-          j.a_pct75,
-
-          r.rpp_all,
-          r.rpp_housing
-
-      FROM jobs j
-
-      JOIN areas a
-          ON j.cbsa_code = a.cbsa_code
-
-      LEFT JOIN rpp r
-          ON j.cbsa_code = r.cbsa_code
-
-      WHERE j.occ_code = %s;
-  """, (occ_code,))
-
-  q2rows = cur.fetchall()
 
   data = []
 
@@ -281,9 +261,6 @@ def get_detail_data(occ_code: str, cbsa_code: int):
       city for city in data
       if city["cbsa_code"] == cbsa_code
   )
-
-  cur.close()
-  conn.close()
 
   return {
     "cur_cbsa": {

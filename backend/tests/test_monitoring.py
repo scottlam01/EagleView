@@ -39,7 +39,7 @@ def test_a_failed_request_is_reported_without_database_details(monkeypatch):
     password = "s3cret!word"
     raise RuntimeError(f"can't connect to {DATABASE_URL} as eagle_user with {password}")
 
-  monkeypatch.setattr(main, "get_connection", fail_to_connect)
+  monkeypatch.setattr(main, "get_cursor", fail_to_connect)
 
   try:
     monitoring.start_error_tracking()
