@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# The backend imports its own files by name, such as "from scoring import ..."
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]

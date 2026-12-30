@@ -111,6 +111,18 @@ While looking at different careers I was wondering *which areas would be the mos
 - Developed a scoring system that normalizes multiple labor-market metrics.
 - Implemented missing-data handling to prevent incomplete regional data from producing invalid scores.
   
+# Running the Tests
+The tests cover the scoring math and every API route. They use a stand-in for the database, so no connection is needed. From the repo root, with Python 3.14:
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest
+```
+
+On macOS or Linux, activate with `source .venv/bin/activate`.
+
 # Versions
 Each version has a [release page](https://github.com/scottlam01/EagleView/releases), and the full list is in the [changelog](CHANGELOG.md).
 

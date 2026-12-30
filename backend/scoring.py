@@ -21,24 +21,24 @@ def calculate_demand_score(cbsa_data):
     "demand",
     "tot_emp"
   )
-  min_tot_emp = min(tot_emp_values)
-  max_tot_emp = max(tot_emp_values)
+  min_tot_emp = min(tot_emp_values, default=None)
+  max_tot_emp = max(tot_emp_values, default=None)
 
   jobs_1000_values = get_metric_values(
     cbsa_data,
     "demand",
     "jobs_1000"
   )
-  min_jobs_1000 = min(jobs_1000_values)
-  max_jobs_1000 = max(jobs_1000_values)
+  min_jobs_1000 = min(jobs_1000_values, default=None)
+  max_jobs_1000 = max(jobs_1000_values, default=None)
 
   loc_q_values = get_metric_values(
     cbsa_data,
     "demand",
     "loc_quotient"
   )
-  min_loc_q = min(loc_q_values)
-  max_loc_q = max(loc_q_values)
+  min_loc_q = min(loc_q_values, default=None)
+  max_loc_q = max(loc_q_values, default=None)
 
   # normalize and calculate score for every cbsa
   for city in cbsa_data:
@@ -93,24 +93,24 @@ def calculate_salary_score(cbsa_data):
       "salary",
       "a_median"
   )
-  min_median = min(median_values)
-  max_median = max(median_values)
+  min_median = min(median_values, default=None)
+  max_median = max(median_values, default=None)
 
   pct25_values = get_metric_values(
       cbsa_data,
       "salary",
       "a_pct25"
   )
-  min_pct25 = min(pct25_values)
-  max_pct25 = max(pct25_values)
+  min_pct25 = min(pct25_values, default=None)
+  max_pct25 = max(pct25_values, default=None)
 
   pct75_values = get_metric_values(
       cbsa_data,
       "salary",
       "a_pct75"
   )
-  min_pct75 = min(pct75_values)
-  max_pct75 = max(pct75_values)
+  min_pct75 = min(pct75_values, default=None)
+  max_pct75 = max(pct75_values, default=None)
 
   # normalize and calculate score for every cbsa
   for city in cbsa_data:
@@ -164,16 +164,16 @@ def calculate_cost_score(cbsa_data):
       "cost",
       "rpp_all"
   )
-  min_rpp = min(rpp_values)
-  max_rpp = max(rpp_values)
+  min_rpp = min(rpp_values, default=None)
+  max_rpp = max(rpp_values, default=None)
 
   housing_values = get_metric_values(
       cbsa_data,
       "cost",
       "rpp_housing"
   )
-  min_housing = min(housing_values)
-  max_housing = max(housing_values)
+  min_housing = min(housing_values, default=None)
+  max_housing = max(housing_values, default=None)
 
 
   for city in cbsa_data:
@@ -238,6 +238,7 @@ def calculate_opportunity_score(cbsa_data):
   return cbsa_data
 
 # function used to normalize values used in scoring
+# minimum and maximum are None when every CBSA is missing the metric
 def normalize(value, minimum, maximum):
   if value is None:
       return None
