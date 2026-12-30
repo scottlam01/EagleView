@@ -60,18 +60,20 @@ Each Salary, Demand, and Cost component is normalized to a common 0–100 scale 
 ### Salary Score
 The Salary Score measures the relative earning potential of an occupation across metropolitan areas and is reported on a 0–100 scale. The score incorporates three measures from the U.S. Bureau of Labor Statistics (BLS): the median annual wage (A_MEDIAN), 25th percentile wage (A_PCT25), and 75th percentile wage (A_PCT75).
 
-Similarly to Opportunity Score, each wage measure is normalized to allow comparison across metropolitan areas and then combined using weights:
+Similarly to Opportunity Score, each wage measure is normalized to allow comparison across metropolitan areas and then combined using an equal weighting:
 
 $$
 Salary\ Score =
-0.50(\text{norm}(A\_MEDIAN))
+\frac{
+\text{norm}(A\_MEDIAN)
 +
-0.25(\text{norm}(A\_PCT25))
+\text{norm}(A\_PCT25)
 +
-0.25(\text{norm}(A\_PCT75))
+\text{norm}(A\_PCT75)
+}{3}
 $$
 
-The median wage receives 50% of the weighting because it represents the typical earnings level for the occupation. The 25th and 75th percentile wages each receive 25%, providing additional information about the lower and upper portions of the occupation's wage distribution. This approach prevents the score from relying solely on the median while still giving the typical wage the greatest influence.
+The three wages are **equally weighted**. The median represents the typical earnings level for the occupation, while the 25th and 75th percentile wages describe the lower and upper portions of its wage distribution. Using all three prevents the score from relying solely on the median.
 
 A higher Salary Score indicates that an occupation has relatively higher wages compared with the same occupation in other metropolitan areas.
 
@@ -102,7 +104,7 @@ Both measures are normalized to allow comparison across metropolitan areas and c
 
 $$
 Cost\ Score =
-1 -
+100 -
 \frac{
 \text{norm}(Cost\_of\_Living)
 +
@@ -110,7 +112,7 @@ Cost\ Score =
 }{2}
 $$
 
-Because higher costs represent lower affordability, the average normalized cost is subtracted from 1. This reverses the scale so that **higher Cost Scores represent more affordable metropolitan areas**, while lower scores represent more expensive markets.
+Because higher costs represent lower affordability, the average normalized cost is subtracted from 100. This reverses the scale so that **higher Cost Scores represent more affordable metropolitan areas**, while lower scores represent more expensive markets.
 A higher Cost Score indicates that a metropolitan area is **relatively more affordable compared with other metropolitan areas.**
 
 
