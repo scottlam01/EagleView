@@ -1,0 +1,139 @@
+import pytest
+from fastapi.testclient import TestClient
+
+import main
+
+CHIROPRACTORS = "29-1011"
+
+# A row of the dashboard's first query, for the selected metro
+SELECTED_ROW = (
+  "Chiropractors", "Treat patients.", "Boise City, ID",
+  300, 0.8, 2.0, 38.0, 60000.0, 80000.0, 100000.0, 84210.526, 95.0, 90.0,
+)
+
+# Rows of the dashboard's second query, one for each metro
+METRO_ROWS = [
+  (14260, "Boise City, ID", "ID", 300, 0.8, 2.0, 80000.0, 60000.0, 100000.0, 95.0, 90.0),
+  (31080, "Los Angeles, CA", "CA", 900, 0.4, 1.0, 90000.0, 70000.0, 120000.0, 115.0, 170.0),
+]
+
+
+# Stands in for a Postgres connection: gives back prepared rows, one list for
+# each query, and keeps the queries it was sent
+class FakeConnection:
+  def __init__(self, *results):
+    self.results = list(results)
+    self.queries = []
+    self.is_closed = False
+
+  def cursor(self):
+    return self
+
+  def execute(self, sql, values=()):
+    self.queries.append((sql, values))
+    self.rows = self.results.pop(0)
+
+  def fetchall(self):
+    return self.rows
+
+  def fetchone(self):
+    return self.rows[0] if self.rows else None
+
+  def close(self):
+    self.is_closed = True
+
+
+@pytest.fixture
+def client():
+  return TestClient(main.app)
+
+# makes the API use a FakeConnection that returns the given rows
+@pytest.fixture
+def use_rows(monkeypatch):
+  def set_rows(*results):
+    connection = FakeConnection(*results)
+    monkeypatch.setattr(main, "get_connection", lambda: connection)
+    return connection
+  return set_rows
+
+
+def test_root_says_the_server_is_running(client):
+  response = client.get("/")
+  assert response.status_code == 200
+  assert response.json() == {"message": "server is running"}
+
+def test_occupations_searches_by_part_of_the_title(client, use_rows):
+  connection = use_rows([(CHIROPRACTORS, "Chiropractors")])
+
+  response = client.get("/occupations", params={"q": "chiro"})
+
+  assert response.json() == [{"occ_code": CHIROPRACTORS, "occ_title": "Chiropractors"}]
+  assert connection.queries[0][1] == ("%chiro%",)
+  assert connection.is_closed
+
+def test_areas_searches_by_part_of_the_name(client, use_rows):
+  connection = use_rows([(14260, "Boise City, ID")])
+
+  response = client.get("/areas", params={"q": "boise"})
+
+  assert response.json() == [{"cbsa_code": 14260, "area_title": "Boise City, ID"}]
+  assert connection.queries[0][1] == ("%boise%",)
+
+def test_areas_lists_a_state_when_its_full_name_is_typed(client, use_rows):
+  connection = use_rows([(14260, "Boise City, ID")])
+
+  response = client.get("/areas", params={"q": " Idaho "})
+
+  assert response.json() == [{"cbsa_code": 14260, "area_title": "Boise City, ID"}]
+  assert connection.queries[0][1] == ("ID",)
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_validate_search_says_whether_the_pair_exists(client, use_rows, exists):
+  connection = use_rows([(exists,)])
+
+  response = client.get(
+    "/validate_search", params={"cbsa_code": "14260", "occ_code": CHIROPRACTORS}
+  )
+
+  assert response.json() is exists
+  assert connection.queries[0][1] == ("14260", CHIROPRACTORS)
+
+@pytest.mark.parametrize("path", ["/occupations", "/areas", "/validate_search"])
+def test_search_routes_need_their_parameters(client, path):
+  assert client.get(path).status_code == 422
+
+def test_dashboard_returns_the_metro_with_its_scores(client, use_rows):
+  connection = use_rows([SELECTED_ROW], METRO_ROWS)
+
+  response = client.get(f"/dashboard/{CHIROPRACTORS}/14260")
+  data = response.json()
+
+  assert response.status_code == 200
+  assert data["cur_cbsa"]["area_title"] == "Boise City, ID"
+  assert data["cur_cbsa"]["a_median"] == 80000
+  assert data["cur_cbsa"]["real_salary"] == 84210.53
+  # Boise has the fewest jobs, but the highest density of the two metros.
+  # Its wages are the lowest, and so are its living costs.
+  assert data["scores"] == {
+    "demand_score": 66.7, "demand_percentile": 50,
+    "salary_score": 0, "salary_percentile": 0,
+    "cost_score": 100, "cost_percentile": 50,
+    "opportunity_score": 46.7, "opportunity_percentile": 0,
+  }
+  assert len(data["all_cbsa"]) == 2
+  assert connection.is_closed
+
+def test_dashboard_keeps_scores_missing_when_no_metro_has_a_wage(client, use_rows):
+  selected = SELECTED_ROW[:6] + (None,) * 5 + SELECTED_ROW[11:]
+  metros = [row[:6] + (None,) * 3 + row[9:] for row in METRO_ROWS]
+  use_rows([selected], metros)
+
+  response = client.get(f"/dashboard/{CHIROPRACTORS}/14260")
+  data = response.json()
+
+  assert response.status_code == 200
+  assert data["cur_cbsa"]["a_median"] is None
+  assert data["cur_cbsa"]["real_salary"] is None
+  assert data["scores"]["demand_score"] == 66.7
+  for name in ["salary_score", "salary_percentile", "opportunity_score", "opportunity_percentile"]:
+    assert data["scores"][name] is None
