@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: raw
+    description: The source files as they were published, loaded by pipeline.load_raw
+    tables:
+      - name: bls_wages
+        description: BLS Occupational Employment and Wage Statistics, one row per metro and occupation group
+      - name: bea_prices
+        description: BEA Regional Price Parities, one row per area, price line and year
+      - name: occupation_definitions
+        description: What each occupation does, from the Standard Occupational Classification

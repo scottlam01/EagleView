@@ -58,6 +58,16 @@ CREATE TABLE IF NOT EXISTS raw.bea_prices (
 	PRIMARY KEY (release, geo_fips, line_code, year)
 );
 
+-- what each occupation does, from the Standard Occupational Classification.
+-- The BLS wage file doesn't include it
+CREATE TABLE IF NOT EXISTS raw.occupation_definitions (
+	release TEXT NOT NULL,	-- year of the classification, such as 2018
+	occ_code TEXT,
+	definition TEXT,
+
+	PRIMARY KEY (release, occ_code)
+);
+
 -- one row per attempt to load a file, including the ones that failed
 CREATE TABLE IF NOT EXISTS pipeline_runs (
 	run_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -17,7 +17,23 @@ jobs:
   backend:
     name: Backend lint and tests
     runs-on: ubuntu-latest
-    # The loader tests need a real Postgres. It is empty and only exists for this run
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            backend/requirements.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest
+
+  data:
+    name: Data pipeline and dbt models
+    runs-on: ubuntu-latest
+    # These tests need a real Postgres. It is empty and only exists for this run
     services:
       postgres:
         image: postgres:17
@@ -37,12 +53,9 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            backend/requirements.txt
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: pytest
+          cache-dependency-path: data/requirements.txt
+      - run: pip install -r data/requirements.txt pytest==9.2.0
+      - run: pytest data/tests
 
   frontend:
     name: Frontend lint, type check and build

@@ -1,8 +1,12 @@
 """Small files shaped like the BLS and BEA downloads, for the tests."""
 import io
+import os
 import zipfile
 
 import pandas as pd
+
+# An empty Postgres on this machine. Tests that need one are skipped without it
+DATABASE_URL = os.getenv("TEST_DB_URL")
 
 WAGE_FILE_COLUMNS = """
 AREA AREA_TITLE AREA_TYPE PRIM_STATE NAICS NAICS_TITLE I_GROUP OWN_CODE OCC_CODE OCC_TITLE O_GROUP

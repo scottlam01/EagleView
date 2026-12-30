@@ -1,0 +1,15 @@
+# pipeline.build_models fills these in from DB_URL
+eagleview:
+  target: site_next
+  outputs:
+    site_next:
+      type: postgres
+      host: "{{ env_var('DBT_HOST') }}"
+      port: "{{ env_var('DBT_PORT') | int }}"
+      user: "{{ env_var('DBT_USER') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_NAME') }}"
+      sslmode: "{{ env_var('DBT_SSLMODE') }}"
+      # The site reads the public schema, so a build here can't change it
+      schema: site_next
+      threads: 4

@@ -1,6 +1,4 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlsplit
 
 import psycopg2
 import pytest
@@ -8,29 +6,9 @@ import pytest
 from pipeline.load_raw import (
   PRICE_TABLE, WAGE_TABLE, load_file, prepare_prices, prepare_wages, replace_release,
 )
-from sample_files import write_price_zip, write_wage_zip
-
-DATABASE_URL = os.getenv("TEST_DB_URL")
+from sample_files import DATABASE_URL, write_price_zip, write_wage_zip
 
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DB_URL is not set")
-
-
-@pytest.fixture
-def query():
-  """Empty the test database, then return a function that runs a query on it."""
-  # These tests drop tables, so only ever touch a database on this machine
-  assert urlsplit(DATABASE_URL).hostname in ("localhost", "127.0.0.1")
-  conn = psycopg2.connect(DATABASE_URL)
-  conn.autocommit = True
-  cur = conn.cursor()
-  cur.execute("DROP SCHEMA IF EXISTS raw CASCADE; DROP TABLE IF EXISTS pipeline_runs")
-
-  def run(sql):
-    cur.execute(sql)
-    return cur.fetchall()
-
-  yield run
-  conn.close()
 
 
 def load_wages(path):

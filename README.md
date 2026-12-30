@@ -32,7 +32,7 @@ While looking at different careers I was wondering *which areas would be the mos
   </tr>
   <tr>
     <td><strong>Data Processing</strong></td>
-    <td>Pandas, NumPy</td>
+    <td>dbt, Pandas</td>
   </tr>
   <tr>
     <td><strong>Backend</strong></td>
@@ -112,30 +112,42 @@ While looking at different careers I was wondering *which areas would be the mos
 - Implemented missing-data handling to prevent incomplete regional data from producing invalid scores.
   
 # Building the Data
-One command turns the BLS and BEA downloads into the four tables the site uses.
+The BLS and BEA files go into raw tables as they were published. [dbt](https://docs.getdbt.com) then turns them into the four tables the site uses and tests the result.
 
-1. From the [BLS tables page](https://www.bls.gov/oes/tables.htm), download the May 2023 "Metropolitan and nonmetropolitan area" file, `oesm23ma.zip`.
-2. Download BEA's [`MARPP.zip`](https://apps.bea.gov/regional/zip/MARPP.zip), which has regional prices for every year.
-3. Put both in `data/raw/` without unzipping them, then run this from `data/`, in the environment from [Running the Tests](#running-the-tests):
+```mermaid
+flowchart LR
+  A[BLS wages<br/>BEA prices] -->|pipeline.load_raw| B[(raw)]
+  B -->|dbt staging| C[Numbers, with hidden<br/>values left empty]
+  C -->|dbt site| D[(areas, occupations,<br/>jobs, rpp)]
+  D --> E{Tests}
+```
+
+1. From the [BLS tables page](https://www.bls.gov/oes/tables.htm), download the "Metropolitan and nonmetropolitan area" file, such as `oesm23ma.zip` for May 2023. Put it in `data/raw/` without unzipping it.
+2. Save the occupation definitions as `data/raw/occupation_definitions.csv`, with the columns `occ_code` and `definition`. Most come from the [Standard Occupational Classification](https://www.bls.gov/soc/2018/).
+3. Put the address of a Postgres database in `backend/db_info.env` as `DB_URL`.
+4. From the repo root, set up an environment. It is separate from the one for the tests, because dbt needs an older version of one package:
 
 ```
-python -m pipeline.build_tables 2023
+python -m venv .venv-data
+.venv-data\Scripts\activate
+pip install -r data/requirements.txt
 ```
 
-The tables are saved as CSV files in `data/processed/`. Values that BLS hides (`*`, `**` and `#`) stay empty and never become 0. BEA revises earlier years, so a newer download can give slightly different 2023 prices from the ones on the site.
-
-## Loading the source files
-The loader copies the files into the `raw` schema as they were published and logs each run in `pipeline_runs`. The site doesn't read these tables. With the database address as `DB_URL` in `backend/db_info.env`, run this from `data/`:
+5. From `data/`, load the files and build the tables. The BEA file downloads by itself:
 
 ```
 python -m pipeline.load_raw wages 2023
 python -m pipeline.load_raw prices
+python -m pipeline.load_raw definitions
+python -m pipeline.build_models
 ```
 
-`prices` downloads BEA's latest file first. Loading a release again replaces its rows, and a load that fails leaves the earlier rows in place.
+Every load is logged in `pipeline_runs`. Loading a release again replaces its rows, and a load that fails leaves the earlier rows in place. The models build in a schema called `site_next`, so a build never touches the tables the site reads.
+
+BLS hides some values (`*`, `**` and `#`). They stay empty and never become 0, and any other text stops the build. BEA revises earlier years, so a newer download can give slightly different 2023 prices from the ones on the site.
 
 # Running the Tests
-The tests cover the scoring math, every API route and the data cleaning. The API tests use a stand-in for the database, so no connection is needed. The loader tests need an empty Postgres on your computer, because they delete its raw tables. They are skipped unless `TEST_DB_URL` points to one. GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
+The tests cover the scoring math, every API route and the data pipeline. The API tests use a stand-in for the database, so no connection is needed. The loader and dbt tests need an empty Postgres on your computer, because they delete its tables. They are skipped unless `TEST_DB_URL` points to one, and the dbt tests also need the environment from [Building the Data](#building-the-data). GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
 
 ```
 python -m venv .venv

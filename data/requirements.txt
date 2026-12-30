@@ -1,0 +1,9 @@
+# What the data pipeline needs: loading the source files and building the models.
+# Kept apart from requirements-dev.txt because dbt needs an older python-dateutil.
+dbt-core==1.12.8
+dbt-postgres==1.11.0
+openpyxl==3.1.5
+pandas==3.1.2
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+requests==2.34.2
