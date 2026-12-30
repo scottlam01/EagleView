@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from database import get_connection
 from fastapi.middleware.cors import CORSMiddleware
+from monitoring import start_error_tracking
 from states import STATE_MAP
 from scoring import (
   calculate_demand_score,
@@ -9,6 +10,10 @@ from scoring import (
   calculate_opportunity_score,
   percentile
 )
+
+# has to run before the app is created, so its requests are covered
+start_error_tracking()
+
 app = FastAPI()
 
 app.add_middleware(
