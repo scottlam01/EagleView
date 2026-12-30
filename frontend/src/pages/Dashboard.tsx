@@ -9,6 +9,7 @@ import ScoreCard from '../components/dashboard/ScoreCard';
 import PlotlyCard from '../components/dashboard/PlotlyCard';
 import MarketDetailsCard from '../components/dashboard/MarketDetailsCard';
 import ScoreRingsCard from '../components/dashboard/ScoreRingsCard';
+import MessageCard from '../components/dashboard/MessageCard';
 import { Loader, Center } from '@mantine/core';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -108,24 +109,75 @@ export function Dashboard() {
     occ_code: string;
   }>();
 
+  // why the last request has no dashboard to show, and which page it was for
+  const [problem, setProblem] = useState<{
+    page: string;
+    type: "missing" | "failed";
+  } | null>(null);
+  const page = `${occ_code}/${cbsa_code}`;
+
   // initial load of dashboard data
   useEffect(() => {
+  // turns false when the user moves on, so a late response can't replace the new page
+  let isCurrent = true;
+
   async function fetchDashboard() {
 
-      if (!cbsa_code || !occ_code) return;
+      try {
+        const response = await fetch(`${API_URL}/dashboard/${page}`);
 
-      const response = await fetch(
-        `${API_URL}/dashboard/${occ_code}/${cbsa_code}`
-      );
+        // 404 means the pair has no record, 422 means the metro code isn't a number
+        if (response.status === 404 || response.status === 422) {
+          if (isCurrent) setProblem({ page, type: "missing" });
+          return;
+        }
 
-      const data = await response.json();
+        if (!response.ok) {
+          throw new Error(`Dashboard request failed with status ${response.status}`);
+        }
 
-      setDashboardData(data);
+        const data = await response.json();
+
+        if (isCurrent) {
+          setDashboardData(data);
+          setProblem(null);
+        }
+      } catch (error) {
+        console.error(error);
+        if (isCurrent) setProblem({ page, type: "failed" });
+      }
     }
 
     fetchDashboard();
 
-  }, [cbsa_code, occ_code]);
+    return () => {
+      isCurrent = false;
+    };
+
+  }, [page]);
+
+  // message when there is no dashboard to show for this page
+  if (problem?.page === page) {
+    return (
+      <div className={styles.page}>
+        <Header />
+        <div className={styles.message}>
+          {problem.type === "missing" ? (
+            <MessageCard
+              title="No data for this metro and occupation"
+              text="The BLS data has no record of this occupation in this metro area. Try another metro or occupation."
+            />
+          ) : (
+            <MessageCard
+              title="The dashboard couldn't load"
+              text="Something went wrong while getting the data. Refresh the page to try again."
+            />
+          )}
+        </div>
+        <Footer />
+      </div>
+    );
+  }
 
   // loading screen while dashboard data is being fetched
   if (!dashboardData) {
