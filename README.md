@@ -123,6 +123,17 @@ pytest
 
 On macOS or Linux, activate with `source .venv/bin/activate`.
 
+# Error Tracking
+The API and the frontend send their errors to [Sentry](https://sentry.io) when these variables are set. Without them, nothing is sent.
+
+| Variable | Where | Value |
+| --- | --- | --- |
+| `SENTRY_DSN` | Render | The DSN of the FastAPI project in Sentry |
+| `SENTRY_ENVIRONMENT` | Render | Optional. Defaults to `production` |
+| `VITE_SENTRY_DSN` | Vercel | The DSN of the React project in Sentry |
+
+Reports leave out visitor details, and the API removes its database address, user and password first.
+
 # Versions
 Each version has a [release page](https://github.com/scottlam01/EagleView/releases), and the full list is in the [changelog](CHANGELOG.md).
 

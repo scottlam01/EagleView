@@ -11,6 +11,7 @@ import MarketDetailsCard from '../components/dashboard/MarketDetailsCard';
 import ScoreRingsCard from '../components/dashboard/ScoreRingsCard';
 import MessageCard from '../components/dashboard/MessageCard';
 import { Loader, Center } from '@mantine/core';
+import { captureException } from '@sentry/react';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -144,6 +145,7 @@ export function Dashboard() {
         }
       } catch (error) {
         console.error(error);
+        captureException(error);
         if (isCurrent) setProblem({ page, type: "failed" });
       }
     }
