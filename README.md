@@ -124,8 +124,18 @@ python -m pipeline.build_tables 2023
 
 The tables are saved as CSV files in `data/processed/`. Values that BLS hides (`*`, `**` and `#`) stay empty and never become 0. BEA revises earlier years, so a newer download can give slightly different 2023 prices from the ones on the site.
 
+## Loading the source files
+The loader copies the files into the `raw` schema as they were published and logs each run in `pipeline_runs`. The site doesn't read these tables. With the database address as `DB_URL` in `backend/db_info.env`, run this from `data/`:
+
+```
+python -m pipeline.load_raw wages 2023
+python -m pipeline.load_raw prices
+```
+
+`prices` downloads BEA's latest file first. Loading a release again replaces its rows, and a load that fails leaves the earlier rows in place.
+
 # Running the Tests
-The tests cover the scoring math, every API route and the data cleaning. They use a stand-in for the database, so no connection is needed. GitHub Actions runs them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
+The tests cover the scoring math, every API route and the data cleaning. The API tests use a stand-in for the database, so no connection is needed. The loader tests need an empty Postgres on your computer, because they delete its raw tables. They are skipped unless `TEST_DB_URL` points to one. GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
 
 ```
 python -m venv .venv

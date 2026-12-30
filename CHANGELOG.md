@@ -6,6 +6,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 ### Added
 
+- A loader keeps the BLS and BEA files in raw database tables and logs every run in `pipeline_runs`. Loading a file twice no longer adds its rows twice.
 - One command builds the data tables from the BLS and BEA downloads, with tests for the cleaning. It replaces the preprocessing notebook.
 - `add_keys.sql` adds the primary and foreign keys that the live tables were missing.
 
