@@ -4,6 +4,10 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard and methodology links open directly, and still work after a refresh.
+
 ## [1.0.0] - 2026-12-29
 
 The first numbered version. It covers everything on the live site so far.
