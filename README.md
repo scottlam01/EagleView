@@ -112,14 +112,16 @@ While looking at different careers I was wondering *which areas would be the mos
 - Implemented missing-data handling to prevent incomplete regional data from producing invalid scores.
   
 # Building the Data
-The BLS and BEA files go into raw tables as they were published. [dbt](https://docs.getdbt.com) then turns them into the four tables the site uses and tests the result.
+The BLS and BEA files go into raw tables as they were published. [dbt](https://docs.getdbt.com) then turns them into the four tables the site uses and tests the result. The site gets the new tables only if every check passes.
 
 ```mermaid
 flowchart LR
   A[BLS wages<br/>BEA prices] -->|pipeline.load_raw| B[(raw)]
   B -->|dbt staging| C[Numbers, with hidden<br/>values left empty]
   C -->|dbt site| D[(areas, occupations,<br/>jobs, rpp)]
-  D --> E{Tests}
+  D --> E{Tests and checks pass?}
+  E -->|yes| F[(Tables the site reads)]
+  E -->|no| G[Keep the old data<br/>and send an alert]
 ```
 
 1. From the [BLS tables page](https://www.bls.gov/oes/tables.htm), download the "Metropolitan and nonmetropolitan area" file, such as `oesm23ma.zip` for May 2023. Put it in `data/raw/` without unzipping it.
@@ -133,16 +135,37 @@ python -m venv .venv-data
 pip install -r data/requirements.txt
 ```
 
-5. From `data/`, load the files and build the tables. The BEA file downloads by itself:
+5. If the database is empty, create the site's tables with `data/sql/create_tables.sql`.
+6. From `data/`, run the refresh. It uses the newest BLS file in `data/raw/` and downloads the BEA file by itself:
 
 ```
-python -m pipeline.load_raw wages 2023
-python -m pipeline.load_raw prices
-python -m pipeline.load_raw definitions
-python -m pipeline.build_models
+python -m pipeline.refresh
 ```
 
-Every load is logged in `pipeline_runs`. Loading a release again replaces its rows, and a load that fails leaves the earlier rows in place. The models build in a schema called `site_next`, so a build never touches the tables the site reads.
+The steps can also run one at a time with `pipeline.load_raw` and `pipeline.build_models`. Loading a release again replaces its rows, and a load that fails leaves the earlier rows in place.
+
+## What stops a refresh
+| Check | Fails when |
+| --- | --- |
+| Keys | A metro and occupation appear twice, or a job row has no matching metro or occupation |
+| Values | A wage or count is 0 or less, a lower wage percentile is above a higher one, or a number column has unknown text |
+| Completeness | A table has over 5% fewer rows than the site has now, or a column's share of missing values rises by over 5 points |
+
+The models build in a schema called `site_next`, and the site's tables are replaced in one transaction. A refresh that fails before that point leaves the site as it was. Only one refresh can run at a time, and a second one stops with an error.
+
+`pipeline_runs` logs each refresh, and each file load and site update within it:
+
+| `source` | What the row holds |
+| --- | --- |
+| `refresh` | Whether the whole refresh worked, and the error if it didn't. This covers a missing BLS file, a failed dbt test, late data and a second refresh |
+| A raw table, such as `raw.bls_wages` | The file's release and row counts, and any error |
+| `site` | The releases, row counts and missing values, old and new, and any error |
+
+For connection errors, the log keeps only the type, because the full message can name the database's host and user. A refresh that can't reach the database, or has no valid `DB_URL`, can't be logged. If the connection drops partway, or the computer shuts down, a row can stay as `running`.
+
+A refresh also reports when the data is late: BLS wages by the end of June, and BEA prices by the end of the January after next. It still publishes, because older data is correct, and then logs the refresh as failed so the alert goes out.
+
+With `SENTRY_DSN` set, Sentry sends an alert when a refresh fails, and when a monthly run never starts.
 
 BLS hides some values (`*`, `**` and `#`). They stay empty and never become 0, and any other text stops the build. BEA revises earlier years, so a newer download can give slightly different 2023 prices from the ones on the site.
 

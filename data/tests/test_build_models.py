@@ -42,6 +42,8 @@ def test_models_build_the_site_tables(raw_tables):
 @needs_database
 @pytest.mark.parametrize("change, failed", [
   ("SET a_pct75 = '-5'", "positive_jobs_a_pct75"),
+  # A hidden wage that was turned into 0 on the way
+  ("SET a_median = '0'", "positive_jobs_a_median"),
   ("SET a_pct25 = '9,999'", "percentiles_in_order"),
   ("SET tot_emp = 'n/a'", "jobs"),
   ("SET area_title = NULL", "not_null_areas_area_title"),
@@ -58,3 +60,10 @@ def test_connection_settings_decode_the_password():
     "DBT_HOST": "db.example.com", "DBT_PORT": "5432", "DBT_USER": "me",
     "DBT_ENV_SECRET_PASSWORD": "p@ss", "DBT_NAME": "site", "DBT_SSLMODE": "require",
   }
+
+
+def test_a_connection_error_does_not_repeat_the_address():
+  # Nothing listens on port 1, so dbt fails before it runs a model
+  with pytest.raises(RuntimeError, match="dbt build failed") as failure:
+    build_models("postgresql://fake_user:fake_password@127.0.0.1:1/fake_name")
+  assert "127.0.0.1" not in str(failure.value) and "fake" not in str(failure.value)

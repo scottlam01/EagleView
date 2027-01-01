@@ -1,7 +1,7 @@
 -- create raw tables --
 -- The BLS and BEA files as they were published. Every value is text, because BLS
 -- prints symbols such as * and # in number columns. The site doesn't read these.
--- Safe to run again: it leaves tables that already exist as they are.
+-- Safe to run again: it keeps tables that already exist, and only adds a missing column.
 
 CREATE SCHEMA IF NOT EXISTS raw;
 
@@ -68,11 +68,12 @@ CREATE TABLE IF NOT EXISTS raw.occupation_definitions (
 	PRIMARY KEY (release, occ_code)
 );
 
--- one row per attempt to load a file, including the ones that failed
+-- one row per attempt to load a file, update the site or run a whole refresh,
+-- including the ones that failed
 CREATE TABLE IF NOT EXISTS pipeline_runs (
 	run_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-	source TEXT NOT NULL,	-- the raw table being loaded
-	release TEXT,			-- empty when the file failed before its release was read
+	source TEXT NOT NULL,	-- the raw table being loaded, site when the site's tables are replaced, or refresh
+	release TEXT,			-- empty for refresh, and when a run failed before its release was read
 	started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 	duration_seconds FLOAT,
 	status TEXT NOT NULL DEFAULT 'running'
@@ -80,5 +81,9 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
 	rows_read INT,
 	rows_replaced INT,		-- rows of the same release that were there before
 	rows_loaded INT,
-	error TEXT
+	error TEXT,
+	details JSONB			-- for site runs: price release, row counts and missing values, old and new
 );
+
+-- a table made before details existed doesn't get it from the command above
+ALTER TABLE pipeline_runs ADD COLUMN IF NOT EXISTS details JSONB;
