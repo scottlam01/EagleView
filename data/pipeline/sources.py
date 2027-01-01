@@ -1,5 +1,6 @@
 """Downloads and reads the BLS and BEA files as they were published, with every value as text."""
 import io
+import os
 import re
 import zipfile
 from datetime import datetime
@@ -7,7 +8,8 @@ from datetime import datetime
 import pandas as pd
 import requests
 
-PRICE_FILE_URL = "https://apps.bea.gov/regional/zip/MARPP.zip"
+# Where BEA keeps its file. The image test in CI points this at a small copy instead
+PRICE_FILE_URL = os.getenv("PRICE_FILE_URL", "https://apps.bea.gov/regional/zip/MARPP.zip")
 
 
 def download_prices(path):

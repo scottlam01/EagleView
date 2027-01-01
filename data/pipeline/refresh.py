@@ -153,18 +153,32 @@ def start_alerts():
   )
 
 
-def main():
-  """Run one refresh with the address in DB_URL, and tell Sentry whether it worked."""
-  # Settings that are already in the environment win over the ones in the file
-  load_dotenv(DATA_DIR.parent / "backend" / "db_info.env")
+def run_with_alerts(job):
+  """Takes a job: a function with no arguments that does one whole refresh.
+
+  Runs it and tells Sentry whether it worked. An error in the job still reaches the caller. The
+  scheduled run and a run by hand both use this, so they send the same alerts.
+  """
+  # Connect to Sentry before the job starts, so a failure at any point can be reported
   start_alerts()
+
+  # Report the start, then whether the job worked or failed
   try:
     with monitor(monitor_slug="data-refresh", monitor_config=MONITOR):
-      refresh(read_database_url(), RAW_DIR)
+      job()
   finally:
-    # The program can end before a report is sent. The default wait of 2 seconds is too short
-    # for a slow connection, and a good run that isn't reported looks like a missed one
+    # Wait for the report to go out before the program ends. The default of 2 seconds is too
+    # short for a slow connection, and a good run that isn't reported looks like a missed one
     sentry_sdk.flush(timeout=20)
+
+
+def main():
+  """Takes the address in DB_URL and the files in data/raw, and runs one refresh by hand."""
+  # Read the settings file. Settings that are already in the environment win over it
+  load_dotenv(DATA_DIR.parent / "backend" / "db_info.env")
+
+  # Refresh the data, and tell Sentry whether it worked
+  run_with_alerts(lambda: refresh(read_database_url(), RAW_DIR))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,360 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  EagleView's monthly data refresh: a bucket for the source files, the Lambda function that runs
+  the refresh, its schedule, a budget alert, and the access GitHub needs to update the function.
+  The README explains the setup. The two secrets are added by hand and never appear here.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Where to send the budget alert
+  MonthlyBudget:
+    Type: Number
+    Default: 5
+    Description: Send an alert when the project's costs for a month get close to this many dollars
+  ImageExists:
+    Type: String
+    Default: "no"
+    AllowedValues: ["yes", "no"]
+    Description: Leave at no the first time. Change it to yes once GitHub has pushed an image
+  GitHubRepository:
+    Type: String
+    Default: scottlam01/EagleView
+  GitHubRepositoryId:
+    Type: String
+    Default: "1177339601"
+    Description: GitHub's number for the repository, which never changes or goes to someone else
+
+Conditions:
+  # Lambda can't create a function before its image is in the image repository
+  CreateJob: !Equals [!Ref ImageExists, "yes"]
+
+Resources:
+  # --- Source files ---
+
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    # Deleting the stack keeps the bucket, because old BEA files can't be downloaded again. The
+    # one exception is a first setup that fails, when the bucket is still empty
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: remove-unfinished-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  SourceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref SourceBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OnlyEncryptedConnections
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt SourceBucket.Arn
+              - !Sub "${SourceBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          # Refuse any upload that doesn't tell S3 to stop if the file already exists. This
+          # covers uploads by hand too, so nobody can replace a file by mistake
+          - Sid: NeverReplaceAFile
+            Effect: Deny
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub "${SourceBucket.Arn}/*"
+            Condition:
+              "Null":
+                s3:if-none-match: "true"
+              # A large file goes up in parts, and only the last request can say that. This
+              # leaves the earlier parts out of the rule
+              Bool:
+                s3:ObjectCreationOperation: "true"
+
+  # --- The job ---
+
+  ImageRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RepositoryName: !Sub "${AWS::StackName}-refresh"
+      EmptyOnDelete: true
+      # Check each new image for known security problems
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules": [{
+            "rulePriority": 1,
+            "description": "Keep the three newest images",
+            "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 3},
+            "action": {"type": "expire"}
+          }]}
+      RepositoryPolicyText:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LambdaCanReadTheImage
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action:
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-refresh"
+
+  RefreshLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-refresh"
+      RetentionInDays: 90
+
+  RefreshRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: refresh
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: FindTheNewestWageFile
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt SourceBucket.Arn
+                Condition:
+                  StringEquals:
+                    s3:prefix: bls/
+              - Sid: ReadTheUploadedFiles
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${SourceBucket.Arn}/bls/*"
+                  - !Sub "${SourceBucket.Arn}/definitions/*"
+              - Sid: KeepThePriceFile
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${SourceBucket.Arn}/bea/*"
+              # Both secrets are locked with a key that AWS manages, so the job needs no extra
+              # permission to unlock them
+              - Sid: ReadItsOwnSecrets
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/DB_URL"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/SENTRY_DSN"
+              - Sid: WriteItsOwnLog
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RefreshLogs}:*"
+
+  RefreshFunction:
+    Type: AWS::Lambda::Function
+    Condition: CreateJob
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-refresh"
+      Description: Loads, checks and publishes the newest BLS and BEA data
+      PackageType: Image
+      Architectures: [x86_64]
+      Code:
+        # The deploy workflow puts this tag on every image it pushes
+        ImageUri: !Sub "${ImageRepository.RepositoryUri}:latest"
+      Role: !GetAtt RefreshRole.Arn
+      # A run with the 2025 files used 740 MB on a PC, and new AWS projects can't go above 3008.
+      # The image test in .github/workflows/ci.yml uses the same memory and storage
+      MemorySize: 2048
+      EphemeralStorage:
+        Size: 512
+      # 15 minutes. Keep this under max_runtime in data/pipeline/refresh.py
+      Timeout: 900
+      LoggingConfig:
+        LogGroup: !Ref RefreshLogs
+      Environment:
+        Variables:
+          SOURCE_BUCKET: !Ref SourceBucket
+          SECRET_PATH: !Sub "/${AWS::StackName}"
+
+  RefreshRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: CreateJob
+    Properties:
+      FunctionName: !Ref RefreshFunction
+      Qualifier: $LATEST
+      # Lambda normally repeats a failed run twice. The same file would only fail the same check
+      # again, so stop after the first failure, which sends an alert
+      MaximumRetryAttempts: 0
+      # Keep trying for an hour if Lambda is too busy to start the run
+      MaximumEventAgeInSeconds: 3600
+
+  # --- The schedule ---
+
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Condition: CreateJob
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule-group/default"
+      Policies:
+        - PolicyName: start-refresh
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt RefreshFunction.Arn
+
+  RefreshSchedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: CreateJob
+    Properties:
+      Name: !Sub "${AWS::StackName}-refresh"
+      Description: Noon UTC on the first of the month
+      # Sentry expects a run at this time, so MONITOR in data/pipeline/refresh.py has to match
+      ScheduleExpression: cron(0 12 1 * ? *)
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt RefreshFunction.Arn
+        RoleArn: !GetAtt ScheduleRole.Arn
+        # Try again only if the run couldn't be handed to Lambda. Errors in the job don't reach
+        # the schedule
+        RetryPolicy:
+          MaximumRetryAttempts: 5
+          MaximumEventAgeInSeconds: 3600
+
+  # --- Costs ---
+
+  CostAlert:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudget
+          Unit: USD
+        # Count costs before free credits. Otherwise the alert stays quiet until they run out
+        CostTypes:
+          IncludeCredit: false
+          IncludeRefund: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+  # --- Updates from GitHub ---
+
+  # Let GitHub Actions prove which repository it runs for, so GitHub never stores an AWS key
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Lets the main branch push images and update the refresh function
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:repository_id: !Ref GitHubRepositoryId
+                # Renaming or moving the repository changes this text, so update it then
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepository}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # AWS can't limit this permission to one repository
+              - Sid: SignInToTheImageRegistry
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: PushImages
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt ImageRepository.Arn
+              - Sid: UpdateTheFunction
+                Effect: Allow
+                Action: lambda:UpdateFunctionCode
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-refresh"
+
+Outputs:
+  BucketName:
+    Description: Where to upload the BLS file and the occupation definitions
+    Value: !Ref SourceBucket
+  DeployRoleArn:
+    Description: The value for the AWS_DEPLOY_ROLE variable in GitHub
+    Value: !GetAtt DeployRole.Arn

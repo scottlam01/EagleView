@@ -54,8 +54,81 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: data/requirements.txt
-      - run: pip install -r data/requirements.txt pytest==9.2.0
+      # moto is a stand-in for AWS
+      - run: pip install -r data/requirements.txt pytest==9.2.0 "moto[s3,ssm,server]==5.2.7"
       - run: pytest data/tests
+
+  refresh-image:
+    name: Scheduled refresh in its image
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-retries 10
+    env:
+      TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Lambda's limits: no shared memory, no writing outside /tmp, no root user, and the memory
+      # and storage set in infra/aws.yml
+      LIMITS: >-
+        --ipc=none --read-only --tmpfs /tmp:size=512m --user 1000:1000
+        --memory 2048m --memory-swap 2048m
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: data/requirements.txt
+      - run: pip install -r data/requirements.txt pytest==9.2.0 "moto[s3,ssm,server]==5.2.7"
+      # cfn-lint comes with moto
+      - name: Check the AWS template
+        run: cfn-lint --regions us-east-2 --template infra/aws.yml
+      - name: Build the image
+        run: docker build --provenance=false -t eagleview-refresh data
+      # Python's normal locks have to fail here as they do on Lambda. If they worked, the test
+      # below would prove nothing
+      - name: Check that the limits remove shared memory
+        run: |
+          docker run --rm $LIMITS --entrypoint python eagleview-refresh -c "
+          import multiprocessing
+          try:
+            multiprocessing.Lock()
+          except OSError as error:
+            print('As on Lambda:', error)
+          else:
+            raise SystemExit('Shared memory still works')
+          "
+      # AWS_ENDPOINT_URL sends every AWS request to a stand-in, so this needs no AWS project. The
+      # ports and names match data/tests/test_image.py
+      - name: Start the image
+        run: |
+          docker run --detach --name refresh $LIMITS --network host \
+            --env AWS_ENDPOINT_URL=http://127.0.0.1:5000 \
+            --env AWS_REGION=us-east-2 \
+            --env AWS_DEFAULT_REGION=us-east-2 \
+            --env AWS_ACCESS_KEY_ID=test \
+            --env AWS_SECRET_ACCESS_KEY=test \
+            --env AWS_LAMBDA_FUNCTION_TIMEOUT=900 \
+            --env PRICE_FILE_URL=http://127.0.0.1:5001/MARPP.zip \
+            --env SOURCE_BUCKET=test-sources \
+            --env SECRET_PATH=/eagleview \
+            eagleview-refresh
+          curl --silent --output /dev/null --retry 10 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:8080/
+      - name: Run the whole refresh
+        env:
+          IMAGE_URL: http://127.0.0.1:8080/2015-03-31/functions/function/invocations
+        run: pytest data/tests/test_image.py
+      - name: Show the image's log
+        if: always()
+        run: docker logs refresh
 
   frontend:
     name: Frontend lint, type check and build

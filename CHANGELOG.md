@@ -10,6 +10,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 - A refresh checks new data before the site gets it. If a check fails, the site keeps its data and an alert goes out.
 - dbt models build the site's tables from the raw ones and test them. They replace the preprocessing notebook.
 - The dashboard shows which wages and prices it uses, and when the data was last updated.
+- The refresh can run every month on AWS Lambda. It keeps each BLS and BEA file in S3, and the AWS setup is in `infra/aws.yml`.
 - `add_keys.sql` adds the primary and foreign keys that the live tables were missing.
 
 ### Changed
