@@ -77,3 +77,14 @@ def test_a_changed_file_layout_is_an_error(tmp_path, query, change):
   with pytest.raises(ValueError, match="columns don't match"):
     replace_release(DATABASE_URL, WAGE_TABLE, release, change(rows))
   assert query("SELECT count(*) FROM raw.bls_wages") == [(1,)]
+
+
+def test_a_connection_error_is_logged_without_the_address(query):
+  def prepare(path):
+    raise psycopg2.OperationalError('connection to "db.example.com" (10.0.0.7), user "ann" failed')
+
+  with pytest.raises(psycopg2.OperationalError):
+    load_file(DATABASE_URL, WAGE_TABLE, prepare, None)
+  assert query("SELECT status, error FROM pipeline_runs") == [
+    ("failed", "OperationalError: the database connection or server had a problem"),
+  ]

@@ -8,6 +8,8 @@ import argparse
 import io
 import os
 import time
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -31,6 +33,9 @@ DEFINITION_RELEASE = "2018"
 
 # Any fixed number works, as long as nothing else in this database locks on it
 SCHEMA_LOCK = 20260101
+
+# Held for a whole refresh, so only one can run at a time
+REFRESH_LOCK = 20260102
 
 
 def prepare_wages(path):
@@ -70,41 +75,64 @@ def load_file(database_url, table, prepare, path):
   """Replace one release in a raw table with the rows in a file, and log the run.
 
   The old rows go and the new ones arrive in one transaction, so a load that fails
-  leaves the table as it was. The log has its own connection to keep failed runs too.
-  Returns the number of rows loaded.
+  leaves the table as it was. Returns the number of rows loaded.
+  """
+  with logged_run(database_url, table) as save:
+    release, rows = prepare(path)
+    save(release=release, rows_read=len(rows))
+    replaced, loaded = replace_release(database_url, table, release, rows)
+    save(rows_replaced=replaced, rows_loaded=loaded)
+    return loaded
+
+
+@contextmanager
+def logged_run(database_url, source):
+  """Keep a row in pipeline_runs for the work inside a with block.
+
+  Takes the database address and a name for the work, such as the table being loaded.
+  The row starts as running. It becomes succeeded when the block ends, or failed with the
+  reason when the block raises an error, which still reaches the caller. The block gets a
+  function that saves more columns on the row, such as save(rows_read=10).
+
+  The log has its own connection, so undoing failed work doesn't undo its row in the log.
   """
   started = time.monotonic()
   log = psycopg2.connect(database_url)
   log.autocommit = True
   try:
-    run_id = start_run(log, table)
+    save = partial(update_run, log, start_run(log, source))
     try:
-      release, rows = prepare(path)
-      update_run(log, run_id, release=release, rows_read=len(rows))
-      replaced, loaded = replace_release(database_url, table, release, rows)
+      yield save
     except BaseException as error:
       # Also covers Ctrl+C, so a stopped run isn't left as running
-      update_run(
-        log, run_id, status="failed", error=f"{type(error).__name__}: {error}",
+      save(
+        status="failed", error=describe_error(error),
         duration_seconds=time.monotonic() - started,
       )
       raise
-    update_run(
-      log, run_id, status="succeeded", rows_replaced=replaced, rows_loaded=loaded,
-      duration_seconds=time.monotonic() - started,
-    )
-    return loaded
+    save(status="succeeded", duration_seconds=time.monotonic() - started)
   finally:
     log.close()
 
 
-def start_run(log, table):
+def describe_error(error):
+  """Turn an error into the text that pipeline_runs keeps: its type and its message.
+
+  Connection errors can name the database's host, IP address and user, so their message is
+  replaced with a fixed one.
+  """
+  if isinstance(error, psycopg2.OperationalError):
+    return f"{type(error).__name__}: the database connection or server had a problem"
+  return f"{type(error).__name__}: {error}"
+
+
+def start_run(log, source):
   """Create the tables if they are missing, add a run to the log and return its id."""
   with log.cursor() as cur:
     # Two first runs at once would both try to create the schema, so the second one waits.
     # Sent as one command, which Postgres treats as one transaction.
     cur.execute(f"SELECT pg_advisory_xact_lock({SCHEMA_LOCK});" + SCHEMA_FILE.read_text(encoding="utf-8"))
-    cur.execute("INSERT INTO pipeline_runs (source) VALUES (%s) RETURNING run_id", (table,))
+    cur.execute("INSERT INTO pipeline_runs (source) VALUES (%s) RETURNING run_id", (source,))
     return cur.fetchone()[0]
 
 

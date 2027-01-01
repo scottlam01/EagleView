@@ -32,7 +32,10 @@ def build_models(database_url, wage_release=None):
       item.node.name for item in getattr(result.result, "results", [])
       if item.status in ("error", "fail")
     ]
-    raise RuntimeError(f"dbt build failed: {', '.join(failed) or result.exception}")
+    # Only the type of dbt's own error, because its message can hold the database's host and
+    # user. dbt has already printed the full message
+    reason = ", ".join(failed) or type(result.exception).__name__
+    raise RuntimeError(f"dbt build failed: {reason}")
 
 
 def connection_settings(database_url):
