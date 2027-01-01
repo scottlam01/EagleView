@@ -127,11 +127,27 @@ def describe_error(error):
 
 
 def start_run(log, source):
-  """Create the tables if they are missing, add a run to the log and return its id."""
+  """Create the tables if any are missing, add a run to the log and return its id."""
   with log.cursor() as cur:
-    # Two first runs at once would both try to create the schema, so the second one waits.
-    # Sent as one command, which Postgres treats as one transaction.
-    cur.execute(f"SELECT pg_advisory_xact_lock({SCHEMA_LOCK});" + SCHEMA_FILE.read_text(encoding="utf-8"))
+    # Leave a complete database alone. The refresh login isn't allowed to create tables there.
+    # details is the newest column in the log, so a log without it still needs the file
+    cur.execute("""
+      SELECT to_regclass('raw.bls_wages') IS NOT NULL
+        AND to_regclass('raw.bea_prices') IS NOT NULL
+        AND to_regclass('raw.occupation_definitions') IS NOT NULL
+        AND EXISTS (
+          SELECT FROM pg_attribute
+          WHERE attrelid = to_regclass('public.pipeline_runs') AND attname = 'details'
+        )
+    """)
+    if not cur.fetchone()[0]:
+      # Two first runs at once would both try to create the schema, so the second one waits.
+      # Sent as one command, which Postgres treats as one transaction.
+      cur.execute(
+        f"SELECT pg_advisory_xact_lock({SCHEMA_LOCK});" + SCHEMA_FILE.read_text(encoding="utf-8")
+      )
+
+    # Add the run, which starts as running
     cur.execute("INSERT INTO pipeline_runs (source) VALUES (%s) RETURNING run_id", (source,))
     return cur.fetchone()[0]
 

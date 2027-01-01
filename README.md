@@ -169,6 +169,16 @@ With `SENTRY_DSN` set, Sentry sends an alert when a refresh fails, and when a mo
 
 BLS hides some values (`*`, `**` and `#`). They stay empty and never become 0, and any other text stops the build. BEA revises earlier years, so a newer download can give slightly different 2025 prices from the ones on the site. BEA has no prices for the 6 metros in Puerto Rico, so they have no cost score.
 
+### Limited logins
+[`data/sql/create_logins.sql`](data/sql/create_logins.sql) makes two database logins, so neither the website nor the refresh needs the owner's:
+
+| Login | What it can do |
+| --- | --- |
+| `eagleview_site` | Read the site's tables and the log of runs, without the error messages |
+| `eagleview_refresh` | Replace the rows in the site's tables, write the log, and rebuild the `raw` and `site_next` schemas |
+
+Run the file once as the owner, after the first refresh, and then give each login a password. From then on, use the refresh login for refreshes by hand too. The file also has the steps to undo it.
+
 ## The scheduled refresh
 Once it is set up, AWS Lambda runs the same refresh at noon UTC on the first of every month. It reads the BLS file and the occupation definitions from an S3 bucket, downloads the BEA file, and saves that one in the bucket too. Files are kept by source and release, and the bucket refuses an upload that would replace one. The end of a BEA file's name comes from its contents, so a corrected file with the same date is kept as well:
 
@@ -199,7 +209,7 @@ aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview -
 aws cloudformation describe-stacks --stack-name eagleview --region us-east-2 --query "Stacks[0].Outputs"
 ```
 
-2. In AWS Systems Manager, open Parameter Store in the Ohio region. Add `/eagleview/DB_URL` and `/eagleview/SENTRY_DSN` with the type SecureString and the Standard tier. They stay out of the template and the repo. Use the address of a copy of the database until the run in step 6 works.
+2. In AWS Systems Manager, open Parameter Store in the Ohio region. Add `/eagleview/DB_URL` and `/eagleview/SENTRY_DSN` with the type SecureString and the Standard tier. They stay out of the template and the repo. Use the address of a copy of the database, with the `eagleview_refresh` login, until the run in step 6 works.
 3. Upload the newest BLS file as shown above, and the definitions to `definitions/2018/occupation_definitions.csv` in the same way.
 4. In the GitHub repository's settings, add an Actions variable called `AWS_DEPLOY_ROLE` with the `DeployRoleArn` from step 1. Then run the "Deploy refresh" workflow on `main`. Until the variable exists, that workflow is skipped.
 5. Create the function and its schedule, now that there is an image:
