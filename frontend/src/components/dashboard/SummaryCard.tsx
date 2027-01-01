@@ -1,5 +1,6 @@
 import Card from "../ui/Card";
 import styles from "./SummaryCard.module.css";
+import DataStatus from "./DataStatus";
 import { type DashboardData } from "../../pages/Dashboard";
 
 type SummaryCardProps = {
@@ -24,6 +25,7 @@ export default function SummaryCard({
       <div className={styles.definition}>
         <p>{dashboardData.cur_cbsa.occ_definition}</p>
       </div>
+      <DataStatus />
     </Card> 
   );
 }

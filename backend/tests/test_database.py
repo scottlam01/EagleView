@@ -45,6 +45,13 @@ def test_requests_in_a_row_share_one_connection(opened):
   assert len(opened) == 1
   assert not opened[0].is_closed
 
+# Without a transaction, a request that handles a failed query can give its connection back
+def test_connections_are_opened_without_transactions(opened):
+  with database.get_cursor():
+    pass
+
+  assert opened[0].autocommit is True
+
 def test_requests_at_the_same_time_get_their_own_connections(opened):
   with database.get_cursor() as first, database.get_cursor() as second:
     assert first is not second

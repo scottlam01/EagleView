@@ -1,0 +1,12 @@
+.dataStatus {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  color: #64748B;
+  font-size: 0.85rem;
+}
+
+.icon {
+  flex-shrink: 0;
+}
