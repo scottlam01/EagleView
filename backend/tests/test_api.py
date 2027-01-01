@@ -1,7 +1,10 @@
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg2 import OperationalError
+from psycopg2.errors import UndefinedTable
 
 import main
 
@@ -21,7 +24,7 @@ METRO_ROWS = [
 
 
 # Stands in for a Postgres cursor: gives back prepared rows, one list for
-# each query, and keeps the queries it was sent
+# each query, and keeps the queries it was sent. An error in place of a list is raised
 class FakeCursor:
   def __init__(self, *results):
     self.results = list(results)
@@ -29,7 +32,10 @@ class FakeCursor:
 
   def execute(self, sql, values=()):
     self.queries.append((sql, values))
-    self.rows = self.results.pop(0)
+    result = self.results.pop(0)
+    if isinstance(result, Exception):
+      raise result
+    self.rows = result
 
   def fetchall(self):
     return self.rows
@@ -177,3 +183,40 @@ def test_dashboard_keeps_scores_missing_when_no_metro_has_a_wage(client, use_row
   assert data["scores"]["demand_score"] == 66.7
   for name in ["salary_score", "salary_percentile", "opportunity_score", "opportunity_percentile"]:
     assert data["scores"][name] is None
+
+def test_data_status_describes_the_newest_successful_update(client, use_rows):
+  # 7:30 pm in New York is already the next day in UTC
+  new_york = timezone(timedelta(hours=-5))
+  cursor = use_rows([("2025-05", 2025, datetime(2026, 12, 30, 19, 30, tzinfo=new_york))])
+
+  response = client.get("/data_status")
+
+  assert response.status_code == 200
+  assert response.json() == {
+    "wage_release": "2025-05",
+    "price_year": 2025,
+    "updated_at": "2026-12-31T00:30:00+00:00",
+  }
+  # Error messages in the log can name the server, so they are never read
+  assert "error" not in cursor.queries[0][0]
+
+@pytest.mark.parametrize("result", [
+  pytest.param([], id="no rows"),
+  pytest.param(UndefinedTable("no pipeline_runs"), id="no table"),
+])
+def test_data_status_is_empty_when_no_update_is_logged(client, use_rows, result):
+  use_rows(result)
+
+  response = client.get("/data_status")
+
+  assert response.status_code == 200
+  assert response.json() == {"wage_release": None, "price_year": None, "updated_at": None}
+
+def test_data_status_hides_the_message_of_an_unexpected_error(use_rows):
+  use_rows(OperationalError("could not reach db.example.com"))
+  client = TestClient(main.app, raise_server_exceptions=False)
+
+  response = client.get("/data_status")
+
+  assert response.status_code == 500
+  assert response.text == "Internal Server Error"

@@ -1,4 +1,7 @@
+from datetime import timezone
+
 from fastapi import FastAPI, HTTPException
+from psycopg2.errors import UndefinedTable
 from database import get_cursor
 from fastapi.middleware.cors import CORSMiddleware
 from monitoring import start_error_tracking
@@ -99,6 +102,41 @@ def validate_search(cbsa_code: str, occ_code: str):
     exists = cur.fetchone()[0]
 
   return exists
+
+# -- Data status --
+@app.get("/data_status")
+def get_data_status():
+  """Say how old the site's data is, for the line on the dashboard.
+
+  Reads the newest successful site update in pipeline_runs. Returns its wage release
+  (such as 2025-05), its price year, and when it finished, in UTC. All three are None when
+  no update is logged, because a database can have the site's tables before it has a log.
+  """
+  with get_cursor() as cur:
+    try:
+      cur.execute("""
+          SELECT
+              release,
+              (details->>'price_year')::int,
+              started_at + duration_seconds * INTERVAL '1 second'
+          FROM pipeline_runs
+          WHERE source = 'site'
+            AND status = 'succeeded'
+          ORDER BY started_at DESC
+          LIMIT 1;
+      """)
+      run = cur.fetchone()
+    except UndefinedTable:
+      # Caught in here so the connection is kept. It has no transaction to break
+      run = None
+
+  wage_release, price_year, updated_at = run or (None, None, None)
+
+  return {
+    "wage_release": wage_release,
+    "price_year": price_year,
+    "updated_at": updated_at.astimezone(timezone.utc).isoformat() if updated_at else None
+  }
 
 # -- Dashboard --
 @app.get("/dashboard/{occ_code}/{cbsa_code}")
