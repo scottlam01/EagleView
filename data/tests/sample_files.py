@@ -1,12 +1,17 @@
 """Small files shaped like the BLS and BEA downloads, for the tests."""
 import io
+import json
 import os
+import socket
 import zipfile
 
 import pandas as pd
 
 # An empty Postgres on this machine. Tests that need one are skipped without it
 DATABASE_URL = os.getenv("TEST_DB_URL")
+
+# A made-up address. Tests search logs and alerts for "fake" to prove that no address leaks
+FAKE_URL = "postgresql://fake_user:fake_password@fake-host.example.com/fake_name"
 
 WAGE_FILE_COLUMNS = """
 AREA AREA_TITLE AREA_TYPE PRIM_STATE NAICS NAICS_TITLE I_GROUP OWN_CODE OCC_CODE OCC_TITLE O_GROUP
@@ -48,3 +53,16 @@ def write_price_zip(path):
   with zipfile.ZipFile(path, "w") as archive:
     archive.writestr("MARPP_MSA_2008_2025.csv", PRICE_CSV)
     archive.writestr("MAIRPD_MSA_2008_2025.csv", "a different table")
+
+
+def check_in_statuses(sent):
+  """Return the status of each report sent to Sentry, after checking nothing private was sent."""
+  items = [item for envelope in sent for item in envelope.items]
+  assert {item.type for item in items} == {"check_in"}
+
+  # Look for the made-up address and this computer's name in everything that was sent
+  text = b"".join(envelope.serialize() for envelope in sent).decode()
+  assert "fake" not in text and socket.gethostname() not in text
+
+  # Read the status out of each report, in the order they were sent
+  return [json.loads(item.get_bytes())["status"] for item in items]

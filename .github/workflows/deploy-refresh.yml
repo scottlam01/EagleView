@@ -1,0 +1,71 @@
+name: Deploy refresh
+
+# Sends the newest code to the scheduled refresh on AWS after a merge. It is skipped until the
+# AWS_DEPLOY_ROLE variable is set, which is a step in the README's setup
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/.dockerignore
+      - data/Dockerfile
+      - data/requirements.txt
+      - data/dbt_project/**
+      - data/pipeline/**
+      - data/sql/**
+      - .github/workflows/deploy-refresh.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-refresh
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Skip other branches, because AWS only accepts main
+    if: vars.AWS_DEPLOY_ROLE != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # GitHub uses this to prove to AWS which repository and branch it is, without a password
+      id-token: write
+    env:
+      AWS_REGION: us-east-2
+      # Both the image repository and the function have this name in infra/aws.yml
+      NAME: eagleview-refresh
+    steps:
+      # Use exact commits, because this job can change what runs on AWS and a tag can be moved
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Build and push the image
+        run: |
+          # Sign in to the image storage on AWS
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+
+          # Build the image without the extra details Docker adds, because Lambda can't read them
+          docker build --provenance=false \
+            -t "$registry/$NAME:$GITHUB_SHA" -t "$registry/$NAME:latest" data
+
+          # Upload it under this commit and as the latest one, then save its address for later
+          docker push "$registry/$NAME:$GITHUB_SHA"
+          docker push "$registry/$NAME:latest"
+          echo "IMAGE=$registry/$NAME:$GITHUB_SHA" >> "$GITHUB_ENV"
+      - name: Update the function
+        run: |
+          # Point the function at the new image
+          if ! aws lambda update-function-code --function-name "$NAME" --image-uri "$IMAGE" \
+            > /dev/null 2> error.txt; then
+            cat error.txt
+            # A missing function is fine, because the first image has to exist before it can be
+            # created. Any other error fails this job
+            grep -q ResourceNotFoundException error.txt
+            echo "::warning::The image is pushed, but the function doesn't exist yet."
+          fi

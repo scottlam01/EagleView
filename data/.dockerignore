@@ -1,0 +1,14 @@
+# Leave everything out of the image, then let in only what the job needs.
+# Raw data, notebooks, tests and settings files stay out, and so does any new folder
+*
+!requirements.txt
+!sql/
+!dbt_project/
+!pipeline/
+
+# These can appear inside the folders above
+**/*.env
+**/__pycache__/
+**/.user.yml
+dbt_project/target/
+dbt_project/logs/

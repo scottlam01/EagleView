@@ -1,14 +1,7 @@
-import json
-import socket
-from functools import partial
-
 import psycopg2
 import pytest
 
 pytest.importorskip("dbt.cli.main", reason="dbt is installed from data/requirements.txt")
-
-import sentry_sdk  # noqa: E402
-from sentry_sdk.transport import Transport  # noqa: E402
 
 import pipeline.load_raw as load_raw  # noqa: E402
 import pipeline.refresh as refresh_module  # noqa: E402
@@ -17,23 +10,9 @@ from pipeline.publish import publish_tables  # noqa: E402
 from pipeline.refresh import (  # noqa: E402
   LateReleaseError, RefreshRunningError, newest_wage_file, read_database_url, refresh,
 )
-from sample_files import DATABASE_URL, write_price_zip, write_wage_zip  # noqa: E402
+from sample_files import DATABASE_URL, FAKE_URL, check_in_statuses, write_wage_zip  # noqa: E402
 
 needs_database = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DB_URL is not set")
-
-# Never a real address, so the tests can look for it in what was sent
-FAKE_URL = "postgresql://fake_user:fake_password@fake-host.example.com/fake_name"
-
-
-@pytest.fixture
-def source_files(tmp_path, monkeypatch):
-  """Save one small file per source, and skip the real BEA download and the late check."""
-  write_wage_zip(tmp_path / "oesm23ma.zip")
-  write_price_zip(tmp_path / "MARPP.zip")
-  (tmp_path / "occupation_definitions.csv").write_text("occ_code,definition\n29-1141,Cares\n")
-  monkeypatch.setattr(load_raw, "download_prices", lambda path: None)
-  monkeypatch.setattr(refresh_module, "find_late_releases", lambda wage_year, price_year: [])
-  return tmp_path
 
 
 def logged_refreshes(query):
@@ -133,33 +112,6 @@ def test_a_bad_address_is_not_repeated_in_the_error(monkeypatch, address, reason
   assert "fake" not in str(failure.value)
   # Python prints the original error too, unless it is suppressed
   assert failure.value.__context__ is None or failure.value.__suppress_context__
-
-
-@pytest.fixture
-def sent(monkeypatch):
-  """Set up main() with a fake address, and return a list of everything it sends to Sentry."""
-  envelopes = []
-
-  class MemoryTransport(Transport):
-    def capture_envelope(self, envelope):
-      envelopes.append(envelope)
-
-  # The real settings file must not be read, and nothing may reach the network
-  monkeypatch.setattr(refresh_module, "load_dotenv", lambda path: None)
-  monkeypatch.setattr(sentry_sdk, "init", partial(sentry_sdk.init, transport=MemoryTransport))
-  monkeypatch.setenv("SENTRY_DSN", "https://key@sentry.invalid/1")
-  monkeypatch.setenv("DB_URL", FAKE_URL)
-  yield envelopes
-  sentry_sdk.get_global_scope().set_client(None)
-
-
-def check_in_statuses(sent):
-  """Return the status of each check-in, after checking that nothing private was sent."""
-  items = [item for envelope in sent for item in envelope.items]
-  assert {item.type for item in items} == {"check_in"}
-  text = b"".join(envelope.serialize() for envelope in sent).decode()
-  assert "fake" not in text and socket.gethostname() not in text
-  return [json.loads(item.get_bytes())["status"] for item in items]
 
 
 def test_a_good_run_tells_sentry_it_worked(sent, monkeypatch):

@@ -169,8 +169,55 @@ With `SENTRY_DSN` set, Sentry sends an alert when a refresh fails, and when a mo
 
 BLS hides some values (`*`, `**` and `#`). They stay empty and never become 0, and any other text stops the build. BEA revises earlier years, so a newer download can give slightly different 2025 prices from the ones on the site. BEA has no prices for the 6 metros in Puerto Rico, so they have no cost score.
 
+## The scheduled refresh
+Once it is set up, AWS Lambda runs the same refresh at noon UTC on the first of every month. It reads the BLS file and the occupation definitions from an S3 bucket, downloads the BEA file, and saves that one in the bucket too. Files are kept by source and release, and the bucket refuses an upload that would replace one. The end of a BEA file's name comes from its contents, so a corrected file with the same date is kept as well:
+
+```
+bls/2025-05/oesm25ma.zip
+bea/2026-12-10/MARPP-1a2b3c4d.zip
+definitions/2018/occupation_definitions.csv
+```
+
+A run that fails isn't repeated, because the same file would fail the same check. Sentry sends an alert for a run that fails or never starts. Lambda's log shows where a run failed and `pipeline_runs` has the reason, but dbt's own messages are left out, because they can name the database.
+
+### Once a year: add the BLS file
+BLS refuses downloads by script, so this step is by hand. When the alert says that BLS wages are due, download the new file as in step 1 above. Then upload it under its release, with your bucket's name:
+
+```
+aws s3 cp oesm26ma.zip s3://BUCKET/bls/2026-05/oesm26ma.zip --no-overwrite --region us-east-2
+```
+
+The bucket requires `--no-overwrite`, so an upload from the AWS website is refused.
+
+### Setting it up
+[`infra/aws.yml`](infra/aws.yml) describes everything on AWS, and [`data/Dockerfile`](data/Dockerfile) the image that Lambda runs. Lambda needs the image before the function can be created, so the template is deployed twice. These steps need the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) 2.33 or newer. If you sign in with a named profile, add `--profile` and its name to each command.
+
+1. Create the bucket, the image repository, the budget alert and the access for GitHub. AWS emails you when a month's costs get close to $5. The email doesn't stop anything, so set a spend limit too if you want one. If this step fails, delete the `eagleview` stack before you try again:
+
+```
+aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview --region us-east-2 --capabilities CAPABILITY_IAM --parameter-overrides AlertEmail=YOUR_EMAIL
+aws cloudformation describe-stacks --stack-name eagleview --region us-east-2 --query "Stacks[0].Outputs"
+```
+
+2. In AWS Systems Manager, open Parameter Store in the Ohio region. Add `/eagleview/DB_URL` and `/eagleview/SENTRY_DSN` with the type SecureString and the Standard tier. They stay out of the template and the repo. Use the address of a copy of the database until the run in step 6 works.
+3. Upload the newest BLS file as shown above, and the definitions to `definitions/2018/occupation_definitions.csv` in the same way.
+4. In the GitHub repository's settings, add an Actions variable called `AWS_DEPLOY_ROLE` with the `DeployRoleArn` from step 1. Then run the "Deploy refresh" workflow on `main`. Until the variable exists, that workflow is skipped.
+5. Create the function and its schedule, now that there is an image:
+
+```
+aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview --region us-east-2 --capabilities CAPABILITY_IAM --parameter-overrides ImageExists=yes
+```
+
+6. Start one run, and check `pipeline_runs` and Sentry after a few minutes:
+
+```
+aws lambda invoke --function-name eagleview-refresh --invocation-type Event --region us-east-2 response.json
+```
+
+After that, a merge to `main` that changes the pipeline updates the function by itself. A change to `infra/aws.yml` needs the command in step 5 again.
+
 # Running the Tests
-The tests cover the scoring math, every API route and the data pipeline. The API tests use a stand-in for the database, so no connection is needed. The loader and dbt tests need an empty Postgres on your computer, because they delete its tables. They are skipped unless `TEST_DB_URL` points to one, and the dbt tests also need the environment from [Building the Data](#building-the-data). GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
+The tests cover the scoring math, every API route and the data pipeline. The API tests use a stand-in for the database, so no connection is needed. The loader and dbt tests need an empty Postgres on your computer, because they delete its tables. They are skipped unless `TEST_DB_URL` points to one, and the dbt tests also need the environment from [Building the Data](#building-the-data), with `pytest` and `moto[s3,ssm,server]` added. moto is a stand-in for AWS. GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
 
 ```
 python -m venv .venv
