@@ -52,7 +52,7 @@ While looking at different careers I was wondering *which areas would be the mos
 5. Results are displayed through the dashboard and rankings
 
 # Data Sourcing
-- RPP data from [bea.gov](https://apps.bea.gov/itable/?ReqID=70&step=1&_gl=1*c14vb7*_ga*MTAxMjgwNTA1Mi4xNzcyODM3MzEy*_ga_J4698JNNFT*czE3NzI4MzczMTIkbzEkZzAkdDE3NzI4MzczMTIkajYwJGwwJGgw#eyJhcHBpZCI6NzAsInN0ZXBzIjpbMSwyOSwyNSwzMSwyNiwyNywzMF0sImRhdGEiOltbIlRhYmxlSWQiLCIxMDQiXSxbIk1ham9yX0FyZWEiLCI1Il0sWyJTdGF0ZSIsWyI1Il1dLFsiQXJlYSIsWyJYWCJdXSxbIlN0YXRpc3RpYyIsWyItMSJdXSxbIlVuaXRfb2ZfbWVhc3VyZSIsIkxldmVscyJdLFsiWWVhciIsWyIyMDIzIl1dLFsiWWVhckJlZ2luIiwiLTEiXSxbIlllYXJfRW5kIiwiLTEiXV19)
+- RPP data from [bea.gov](https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area)
 - Occupation and Wage statistics from [bls.gov](https://www.bls.gov/oes/tables.htm)
 
 # Scoring Methodology
@@ -124,7 +124,7 @@ flowchart LR
   E -->|no| G[Keep the old data<br/>and send an alert]
 ```
 
-1. From the [BLS tables page](https://www.bls.gov/oes/tables.htm), download the "Metropolitan and nonmetropolitan area" file, such as `oesm23ma.zip` for May 2023. Put it in `data/raw/` without unzipping it.
+1. From the [BLS tables page](https://www.bls.gov/oes/tables.htm), download the "Metropolitan and nonmetropolitan area" file, such as `oesm25ma.zip` for May 2025. Put it in `data/raw/` without unzipping it.
 2. Save the occupation definitions as `data/raw/occupation_definitions.csv`, with the columns `occ_code` and `definition`. Most come from the [Standard Occupational Classification](https://www.bls.gov/soc/2018/).
 3. Put the address of a Postgres database in `backend/db_info.env` as `DB_URL`.
 4. From the repo root, set up an environment. It is separate from the one for the tests, because dbt needs an older version of one package:
@@ -167,7 +167,7 @@ A refresh also reports when the data is late: BLS wages by the end of June, and 
 
 With `SENTRY_DSN` set, Sentry sends an alert when a refresh fails, and when a monthly run never starts.
 
-BLS hides some values (`*`, `**` and `#`). They stay empty and never become 0, and any other text stops the build. BEA revises earlier years, so a newer download can give slightly different 2023 prices from the ones on the site.
+BLS hides some values (`*`, `**` and `#`). They stay empty and never become 0, and any other text stops the build. BEA revises earlier years, so a newer download can give slightly different 2025 prices from the ones on the site. BEA has no prices for the 6 metros in Puerto Rico, so they have no cost score.
 
 # Running the Tests
 The tests cover the scoring math, every API route and the data pipeline. The API tests use a stand-in for the database, so no connection is needed. The loader and dbt tests need an empty Postgres on your computer, because they delete its tables. They are skipped unless `TEST_DB_URL` points to one, and the dbt tests also need the environment from [Building the Data](#building-the-data). GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
@@ -201,6 +201,5 @@ To release a new version:
 3. Commit the result as `chore(release): v1.1.0`, with your number. When it reaches `main`, GitHub Actions builds the frontend and publishes the release.
 
 # Future Improvements
-- Incorporate more recent BLS and BEA data to provide more current career insights.
 - Add additional career factors, such as industry growth and projected employment.
 - Add historical trends to show how employment, wages, and opportunity scores change over time.

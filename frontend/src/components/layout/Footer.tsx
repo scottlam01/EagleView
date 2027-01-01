@@ -7,7 +7,7 @@ export default function Footer () {
       <hr className = {styles.greyLine}></hr>
 
       <div className={styles.dataDisclaimer}>
-        Data note: Analysis is based on 2023 BLS and BEA data and may not reflect current market conditions.
+        Data note: Analysis is based on May 2025 BLS wages and 2025 BEA prices and may not reflect current market conditions.
       </div>
 
       {/* footer */}
