@@ -13,6 +13,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 ### Changed
 
+- The site uses May 2025 wages and 2025 prices. Boston, Cleveland, Providence and other metros now have a cost score.
 - Searches and dashboards load faster, because the API reuses its database connections.
 
 ### Fixed
