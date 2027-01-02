@@ -29,6 +29,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 - The methodology page shows the salary and cost formulas the scores actually use. The scores have not changed.
 - `create_tables.sql` creates the occupation definition column that the dashboard reads.
 - The BEA link on the methodology page goes to the BEA data.
+- Changing the text after picking a suggestion no longer searches for the earlier pick. The site asks you to pick again.
 
 ## [1.0.0] - 2026-12-29
 
