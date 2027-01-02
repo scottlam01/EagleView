@@ -202,29 +202,37 @@ The bucket requires `--no-overwrite`, so an upload from the AWS website is refus
 ### Setting it up
 [`infra/aws.yml`](infra/aws.yml) describes everything on AWS, and [`data/Dockerfile`](data/Dockerfile) the image that Lambda runs. Lambda needs the image before the function can be created, so the template is deployed twice. These steps need the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) 2.33 or newer. If you sign in with a named profile, add `--profile` and its name to each command.
 
-1. Create the bucket, the image repository, the budget alert and the access for GitHub. AWS emails you when a month's costs get close to $5. The email doesn't stop anything, so set a spend limit too if you want one. If this step fails, delete the `eagleview` stack before you try again:
+1. Create a role that lets CloudFormation build the rest. Without it, AWS may refuse step 2, depending on how you sign in. The role works only for a stack called `eagleview`, and covers only what the template creates, apart from the budget permission, which covers every budget in your account. The first command shows your account number. Put it in place of `ACCOUNT_ID` in [`setup-role-trust.json`](infra/setup-role-trust.json) and [`setup-role-permissions.json`](infra/setup-role-permissions.json), but don't commit that change. Then create the role:
 
 ```
-aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview --region us-east-2 --capabilities CAPABILITY_IAM --parameter-overrides AlertEmail=YOUR_EMAIL
+aws sts get-caller-identity --query Account --output text
+aws iam create-role --role-name eagleview-setup --assume-role-policy-document file://infra/setup-role-trust.json
+aws iam put-role-policy --role-name eagleview-setup --policy-name setup --policy-document file://infra/setup-role-permissions.json
+```
+
+2. Create the bucket, the image repository, the budget alert and the access for GitHub. AWS emails you when a month's costs get close to $5. The email doesn't stop anything, so set a spend limit too if you want one. If this step fails, delete the `eagleview` stack before you try again. Use your account number here too:
+
+```
+aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview --region us-east-2 --capabilities CAPABILITY_IAM --role-arn arn:aws:iam::ACCOUNT_ID:role/eagleview-setup --parameter-overrides AlertEmail=YOUR_EMAIL
 aws cloudformation describe-stacks --stack-name eagleview --region us-east-2 --query "Stacks[0].Outputs"
 ```
 
-2. In AWS Systems Manager, open Parameter Store in the Ohio region. Add `/eagleview/DB_URL` and `/eagleview/SENTRY_DSN` with the type SecureString and the Standard tier. They stay out of the template and the repo. Use the address of a copy of the database, with the `eagleview_refresh` login, until the run in step 6 works.
-3. Upload the newest BLS file as shown above, and the definitions to `definitions/2018/occupation_definitions.csv` in the same way.
-4. In the GitHub repository's settings, add an Actions variable called `AWS_DEPLOY_ROLE` with the `DeployRoleArn` from step 1. Then run the "Deploy refresh" workflow on `main`. Until the variable exists, that workflow is skipped.
-5. Create the function and its schedule, now that there is an image:
+3. In AWS Systems Manager, open Parameter Store in the Ohio region. Add `/eagleview/DB_URL` and `/eagleview/SENTRY_DSN` with the type SecureString and the Standard tier. They stay out of the template and the repo. Use the address of a copy of the database, with the `eagleview_refresh` login, until the run in step 7 works.
+4. Upload the newest BLS file as shown above, and the definitions to `definitions/2018/occupation_definitions.csv` in the same way.
+5. In the GitHub repository's settings, add an Actions variable called `AWS_DEPLOY_ROLE` with the `DeployRoleArn` from step 2. Then run the "Deploy refresh" workflow on `main`. Until the variable exists, that workflow is skipped.
+6. Create the function and its schedule, now that there is an image:
 
 ```
-aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview --region us-east-2 --capabilities CAPABILITY_IAM --parameter-overrides ImageExists=yes
+aws cloudformation deploy --template-file infra/aws.yml --stack-name eagleview --region us-east-2 --capabilities CAPABILITY_IAM --role-arn arn:aws:iam::ACCOUNT_ID:role/eagleview-setup --parameter-overrides ImageExists=yes
 ```
 
-6. Start one run, and check `pipeline_runs` and Sentry after a few minutes:
+7. Start one run, and check `pipeline_runs` and Sentry after a few minutes:
 
 ```
 aws lambda invoke --function-name eagleview-refresh --invocation-type Event --region us-east-2 response.json
 ```
 
-After that, a merge to `main` that changes the pipeline updates the function by itself. A change to `infra/aws.yml` needs the command in step 5 again.
+After that, a merge to `main` that changes the pipeline updates the function by itself. A change to `infra/aws.yml` needs the command in step 6 again. If you add a resource to the template, the role may need permission for it first.
 
 # Running the Tests
 The tests cover the scoring math, every API route and the data pipeline. The API tests use a stand-in for the database, so no connection is needed. The loader and dbt tests need an empty Postgres on your computer, because they delete its tables. They are skipped unless `TEST_DB_URL` points to one, and the dbt tests also need the environment from [Building the Data](#building-the-data), with `pytest` and `moto[s3,ssm,server]` added. moto is a stand-in for AWS. GitHub Actions runs all of them on every pull request, along with the linters and the frontend build. From the repo root, with Python 3.14:
