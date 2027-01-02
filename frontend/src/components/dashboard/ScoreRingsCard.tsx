@@ -8,10 +8,18 @@ type ScoreRingsCardProps = {
   dashboardData: DashboardData;
 };
 
+/**
+ * Takes the dashboard's data and shows four rings, one for each score of the chosen metro.
+ *
+ * A ring fills up to the metro's percentile, which is how many percent of metros score lower.
+ * The opportunity ring is bigger because it sums up the other three. A missing score shows an
+ * empty ring with N/A, and hovering over any ring explains it.
+ */
 export default function ScoreRingsCard({
   dashboardData,
 }: ScoreRingsCardProps) {
 
+  // returns a ring's color for a percentile: a color for each quarter, and gray when it's missing
   function getScoreColor(score: number | null): string {
     if (score === null) {
       return "gray";

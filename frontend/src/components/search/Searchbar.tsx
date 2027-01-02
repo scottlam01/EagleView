@@ -214,6 +214,13 @@ const idleAreas =[
   "Rapid City, SD"
 ]
 
+/**
+ * Takes nothing, and shows the two search boxes: one for an occupation and one for a metro.
+ *
+ * It asks the API for suggestions while the visitor types, and opens the dashboard for the two
+ * they pick. A search needs a picked suggestion from each list, because the dashboard looks up
+ * codes and not the typed text.
+ */
 export default function Searchbar () {
 
   const API_URL = import.meta.env.VITE_API_URL;
@@ -228,32 +235,38 @@ export default function Searchbar () {
     area_title: string;
   }
 
+  // whether the cursor is in each box
   const [isOccupationFocused, setIsOccupationFocused] = useState(false);
   const [isAreaFocused, setIsAreaFocused] = useState(false);
 
+  // which example each empty box is showing
   const [idleOccupationIndex, setIdleOccupationIndex] = useState(0);
   const [idleAreaIndex, setIdleAreaIndex] = useState(0);
 
-  // these flags indicate user is done selecting, so when they click the result, 
-  // it doesn't cause another fetch since the intial query changed to the result
+  // these turn true when a suggestion is picked. Picking one changes the text in the box, and
+  // that shouldn't ask for suggestions again
   const isSelectingOccupation = useRef(false);
   const isSelectingArea = useRef(false);
 
+  // the text in each box
   const [queryOccupation, setQueryOccupation] = useState("");
   const [queryAreas, setQueryAreas] = useState("");
 
+  // the suggestions under each box
   const [occupationSuggestions, setOccupationSuggestions] = useState<Occupation[]>([]);
   const [areaSuggestions, setAreaSuggestions] = useState<Area[]>([]);
 
+  // the codes of the picked suggestions, which the dashboard needs
   const [selectedCbsaCode, setSelectedCbsaCode] = useState<string | null>(null);
   const [selectedOccCode, setSelectedOccCode] = useState<string | null>(null);
 
+  // used to tell whether a click was outside a box
   const occupationSearchRef = useRef<HTMLDivElement>(null);
   const areaSearchRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
 
-  // idle animation for occupation, cycles through idle occupations
+  // show another example occupation every 3 seconds, until the visitor clicks in or types
   useEffect(() => {
     if (queryOccupation || isOccupationFocused) return;
 
@@ -266,7 +279,7 @@ export default function Searchbar () {
     return () => clearInterval(timer);
   }, [queryOccupation, isOccupationFocused]);
 
-  // idle animation for area, cycles through idle areas
+  // do the same with example metros
   useEffect(() => {
     if (queryAreas || isAreaFocused) return;
 
@@ -279,7 +292,7 @@ export default function Searchbar () {
     return () => clearInterval(timer);
   }, [queryAreas, isAreaFocused]);
 
-  // gets occupations from backend
+  // asks the API for occupations that match the text. An empty box gets no suggestions
   const fetchOccupations = useCallback(async (query: string) => {
     if (!query.trim()) {
       setOccupationSuggestions([]);
@@ -296,7 +309,7 @@ export default function Searchbar () {
     }
   }, [API_URL]);
 
-  // gets cities from backend
+  // asks the API for metros that match the text, or for a whole state if it's a state's name
   const fetchAreas = useCallback(async (query: string) => {
     if (!query.trim()) {
       setAreaSuggestions([]);
@@ -313,14 +326,15 @@ export default function Searchbar () {
     }
   }, [API_URL]);
 
-  // fetch occupations as user types
+  // look for occupations as the visitor types
   useEffect(() => {
-    // if fetch is from user selecting a dropdown option, don't fetch
+    // skip this when the text changed because a suggestion was picked
     if (isSelectingOccupation.current) {
       isSelectingOccupation.current = false;
       return;
     }
 
+    // wait a moment first, so fast typing doesn't send a request for every letter
     const timer = setTimeout(() => {
       fetchOccupations(queryOccupation);
     }, 100);
@@ -328,15 +342,16 @@ export default function Searchbar () {
     return () => clearTimeout(timer);
   }, [queryOccupation, fetchOccupations]);
 
-  // fetch areas as user types
+  // look for metros as the visitor types
   useEffect(() => {
 
-    // if fetch is from user selecting a dropdown option, don't fetch
+    // skip this when the text changed because a suggestion was picked
     if (isSelectingArea.current) {
       isSelectingArea.current = false;
       return;
     }
 
+    // wait a moment here too
     const timer = setTimeout(() => {
       fetchAreas(queryAreas);
     }, 100);
@@ -344,7 +359,7 @@ export default function Searchbar () {
     return () => clearTimeout(timer);
   }, [queryAreas, fetchAreas]);
 
-  // Close occupation dropdown
+  // close the occupation suggestions when the visitor clicks somewhere else
   useEffect(() => {
     function handleOccupationClickOutside(event: MouseEvent) {
       if (
@@ -364,25 +379,29 @@ export default function Searchbar () {
 
  
 
-// search button verifies valid cbsa and occ code then navigates to dashboard
+// runs when the search button is clicked. Checks the search, then opens the dashboard
 const handleSearch = async () => {
 
+  // ask for a suggestion from each list if one hasn't been picked
   if (!selectedCbsaCode || !selectedOccCode) {
     toast.error("Please select a valid occupation and location from the dropdown.");
     return;
   }
 
+  // ask the API whether it has data for the two together
   const response = await fetch(
   `${API_URL}/validate_search?cbsa_code=${selectedCbsaCode}&occ_code=${selectedOccCode}`
   );
 
   const data = await response.json();
 
+  // stay on this page if it doesn't
   if (!data) {
     toast.error("No data available for this occupation and location. Select valid occupation and location from dropdown.");
     return;
   }
 
+  // open the dashboard, and pass along the two names
   navigate(`/dashboard/${selectedCbsaCode}/${selectedOccCode}`, {
     state: {
       occupation: queryOccupation,
@@ -392,7 +411,7 @@ const handleSearch = async () => {
 };
 
 
-// Close area dropdown
+// close the metro suggestions when the visitor clicks somewhere else
 useEffect(() => {
   function handleAreaClickOutside(event: MouseEvent) {
     if (
@@ -413,6 +432,7 @@ useEffect(() => {
   return ( 
     <div className = {styles.searchbarContainer}>
 
+      {/* occupation box, with a moving example in it while it's empty */}
       <div tabIndex={-1} onBlur={() => setOccupationSuggestions([])} 
       className = {styles.occupationSearchContainer}>
 
@@ -455,6 +475,7 @@ useEffect(() => {
 
     </div>
 
+    {/* metro box, with the search button at its right end */}
     <div tabIndex={-1} onBlur={() => setAreaSuggestions([])}  
     className = {styles.areaSearchContainer}>
       
@@ -515,7 +536,8 @@ useEffect(() => {
       
     </div>
 
-    {/* occupation dropdown */}
+    {/* occupation suggestions. They react when the mouse is pressed, because waiting for the full
+        click would let the box close the list first */}
     {occupationSuggestions.length > 0 && (
       <ul className={styles.dropdown}>
         {occupationSuggestions.map((occupation) => (
@@ -535,7 +557,7 @@ useEffect(() => {
       </ul>
     )}
 
-    {/* area dropdown */}
+    {/* metro suggestions, which work the same way */}
     {areaSuggestions.length > 0 && (
       <ul className={styles.dropdown}>
         {areaSuggestions.map((areas) => (

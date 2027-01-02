@@ -3,6 +3,10 @@ import Footer from '../components/layout/Footer';
 import Searchbar from '../components/search/Searchbar';
 import styles from './Home.module.css';
 
+/**
+ * Takes nothing, and shows the first page: the logo, the search boxes and a note that the first
+ * search can be slow. The server goes to sleep when nobody uses it, and takes time to start.
+ */
 export function Home() {
   return(
     <div>

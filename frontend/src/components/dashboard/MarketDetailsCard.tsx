@@ -21,13 +21,20 @@ function formatCurrency(value: number | null): string {
   });
 }
 
+/**
+ * Takes the dashboard's data and lists the numbers behind the chosen metro's scores.
+ *
+ * It starts closed and opens with a click, because most visitors only need the scores. The
+ * details are there for anyone who wants to check where a score comes from.
+ */
 export default function MarketDetailsCard ({dashboardData,
   }: MarketDetailsCardProps) 
   {
-    const [isMarketDetailsOpen, setIsMarketDetailsOpen] = useState(false); // used for collapsible details
+    const [isMarketDetailsOpen, setIsMarketDetailsOpen] = useState(false); // whether the details are open
     
     return(
       <Card>
+        {/* the heading, which opens and closes the details */}
         <span className={styles.row}>
           <div className = {styles.marketDetailsHeader} 
               onClick={() => setIsMarketDetailsOpen(!isMarketDetailsOpen)}>
@@ -42,6 +49,7 @@ export default function MarketDetailsCard ({dashboardData,
           </div>
         </span>
 
+        {/* the numbers, grouped by the score they belong to */}
         {isMarketDetailsOpen && (
           <div className={styles.marketDetailsContent}>
             <h2>Salary</h2>

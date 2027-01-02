@@ -17,17 +17,21 @@ DBT_DIR = DATA_DIR / "dbt_project"
 
 
 def build_models(database_url, wage_release=None):
-  """Run every model and test. Raises RuntimeError with the names of any that failed.
+  """Takes the database address, and the BLS release to use if it isn't the newest one loaded.
 
-  The newest BLS release that is loaded is used unless wage_release names another.
+  Builds the site's four tables from the raw ones, in the separate site_next schema, and runs
+  the tests on them. Returns nothing, and raises RuntimeError with the names of any models or
+  tests that failed. Building in site_next keeps a bad build away from the live site.
   """
+  # Give dbt the database address the way it expects it, then build and test everything
   os.environ.update(connection_settings(database_url))
   result = dbtRunner().invoke([
     "build", "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR),
     "--vars", json.dumps({"wage_release": wage_release}),
   ])
+  # If anything failed, stop here and say what
   if not result.success:
-    # Without results, dbt stopped before it ran anything
+    # List the models and tests that failed. The list is empty if dbt stopped before running any
     failed = [
       item.node.name for item in getattr(result.result, "results", [])
       if item.status in ("error", "fail")
@@ -39,7 +43,11 @@ def build_models(database_url, wage_release=None):
 
 
 def connection_settings(database_url):
-  """Split a database address into the settings that profiles.yml reads."""
+  """Takes the database address, and returns its parts under the names that profiles.yml reads.
+
+  dbt wants the host, user, password and so on as separate settings, while the rest of the
+  pipeline uses one address.
+  """
   url = urlsplit(database_url)
   return {
     "DBT_HOST": url.hostname,
@@ -53,11 +61,13 @@ def connection_settings(database_url):
 
 
 def main():
+  """Takes the command's options and the address in DB_URL, and builds the tables by hand."""
+  # Read the optional --wage-release from the command
   parser = argparse.ArgumentParser(description="Build and test the site's tables with dbt.")
   parser.add_argument("--wage-release", help="BLS release to use instead of the newest, such as 2023-05")
   args = parser.parse_args()
 
-  # A DB_URL that is already set wins over the one in the file
+  # Get the database address and build. A DB_URL that is already set wins over the file's
   load_dotenv(DATA_DIR.parent / "backend" / "db_info.env")
   build_models(os.environ["DB_URL"].strip(), args.wage_release)
 

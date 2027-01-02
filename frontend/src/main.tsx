@@ -25,7 +25,7 @@ Sentry.init({
   ),
 })
 
-// starting point of React app, mounts React into HTML page
+// start the app inside index.html, with page addresses and the Mantine look available everywhere
 createRoot(document.getElementById('root')!, {
   // reports errors that stop a page from rendering
   onUncaughtError: Sentry.reactErrorHandler(),

@@ -2,8 +2,11 @@
 import calendar
 from datetime import date
 
+# The tables the website reads, in the order they are filled
 SITE_TABLES = ["areas", "occupations", "jobs", "rpp"]
 
+# The columns of jobs that can have missing values. h_ is hourly pay, a_ is yearly pay, and
+# pct25 is the wage that 25% of workers earn less than
 NUMBER_COLUMNS = [
   "tot_emp", "jobs_1000", "loc_quotient", "h_mean", "a_mean",
   "h_pct10", "h_pct25", "h_median", "h_pct75", "h_pct90",
@@ -23,19 +26,21 @@ PRICES_DUE = (2, 1)
 
 
 def measure_tables(cur, schema):
-  """Summarize the four site tables in one schema, so two versions of them can be compared.
-
-  Inputs: cur is an open database cursor. schema is "site_next" for the tables just built, or
+  """Takes an open database cursor and a schema: "site_next" for the tables just built, or
   "public" for the ones on the site.
 
-  Output: rows per table, the share of job rows with no value in each number column, and how
-  many metros have no price data. That last one is also a share, called "metro prices".
+  Returns the rows in each table, the share of job rows with no value in each number column,
+  and how many metros have no price data. That last one is also given as a share, called
+  "metro prices". find_problems uses two of these summaries to compare the new tables with
+  the old ones.
   """
+  # Count the rows in each table
   rows = {}
   for table in SITE_TABLES:
     cur.execute(f"SELECT count(*) FROM {schema}.{table}")
     rows[table] = cur.fetchone()[0]
 
+  # Work out how much of each number column is missing, in one query for all the columns.
   # avg gives null for an empty table, which counts as nothing missing
   shares = ", ".join(
     f"coalesce(avg(({column} IS NULL)::int), 0)::float AS {column}" for column in NUMBER_COLUMNS
@@ -43,6 +48,7 @@ def measure_tables(cur, schema):
   cur.execute(f"SELECT {shares} FROM {schema}.jobs")
   missing = dict(zip(NUMBER_COLUMNS, cur.fetchone()))
 
+  # Count the metros without prices, and add their share to the list. max avoids dividing by 0
   cur.execute(f"""
     SELECT count(*) FROM {schema}.areas
     WHERE cbsa_code NOT IN (SELECT cbsa_code FROM {schema}.rpp)
@@ -54,17 +60,14 @@ def measure_tables(cur, schema):
 
 
 def find_problems(new, old):
-  """Decide whether newly built tables are safe to put on the site.
-
-  A broken download or a changed file layout can still build without an error, and would
-  replace good data with half-empty tables. Comparing with what the site has now catches that.
-
-  Inputs: new is the tables just built and old is the tables on the site. Both are summaries
-  from measure_tables, not the rows themselves, such as:
+  """Takes two summaries from measure_tables: one of the tables just built, and one of the
+  tables on the site. They hold counts and shares, not the rows themselves, such as:
     {"rows": {"jobs": 140518, ...}, "missing": {"a_median": 0.017, ...}}
   where missing is the share of rows with no value (0.017 is 1.7%).
 
-  Output: a list of reasons to keep the old tables. An empty list means the new ones can go live.
+  Returns a list of reasons to keep the old tables. An empty list means the new ones can go
+  live. A broken download or a changed file layout can still build without an error, and would
+  replace good data with half-empty tables. Comparing with what the site has now catches that.
   """
   problems = []
 
@@ -87,22 +90,24 @@ def find_problems(new, old):
 
 
 def find_late_releases(wage_year, price_year, today=None):
-  """List the sources that should have a newer year than the one that is loaded.
+  """Takes the newest year loaded from each source. today can be set to test other dates.
 
-  A refresh with last year's file succeeds every time, so nothing else would show that the
-  site has stopped getting new data.
-
-  Inputs: the newest year loaded from each source. today can be set to test other dates.
-  Output: one message per late source, or an empty list when everything is current.
+  Returns one message for each source that should have published a newer year by now, or an
+  empty list when everything is current. A refresh with last year's file succeeds every time,
+  so nothing else would show that the site has stopped getting new data.
   """
   today = today or date.today()
   late = []
+
+  # Check each source against its own publishing schedule
   for source, year, (years_later, month) in [
     ("BLS wages", wage_year, WAGES_DUE), ("BEA prices", price_year, PRICES_DUE),
   ]:
+    # Find the last day of the month when the next year's data should be out
     next_year = year + 1
     due_year = next_year + years_later
     due = date(due_year, month, calendar.monthrange(due_year, month)[1])
+    # Report the source if that day has passed
     if today > due:
       late.append(f"{source} for {next_year} were due by {due} but {year} is the newest loaded")
   return late

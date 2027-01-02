@@ -8,7 +8,10 @@ type MessageCardProps = {
   text: string;
 };
 
-// shown in place of the dashboard, with a way back to search
+/**
+ * Takes a title and a text, and shows them in place of the dashboard with a button back to
+ * search. This way a visitor who reaches a page without data isn't stuck there.
+ */
 export default function MessageCard({ title, text }: MessageCardProps) {
 
   const navigate = useNavigate();

@@ -1,4 +1,6 @@
 -- The releases this build uses, in one row
+
+-- The wage release asked for, or the newest one loaded when none was
 with wages as (
   select coalesce(
     {% if var('wage_release') %}'{{ var("wage_release") }}'{% else %}null{% endif %},
@@ -7,6 +9,7 @@ with wages as (
   from {{ source('raw', 'bls_wages') }}
 ),
 
+-- The newest price release, because BEA corrects earlier years in each one
 prices as (
   select max(release) as price_release
   from {{ source('raw', 'bea_prices') }}

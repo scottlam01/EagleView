@@ -15,14 +15,15 @@ import { captureException } from '@sentry/react';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
-// collectively holds all dashboard data
+// everything the API sends for one dashboard. A number is null when BLS or BEA has no value for
+// it, even where the type below only says number
 export type DashboardData = {
   cur_cbsa: CurCbsa;
   scores: Scores;
   all_cbsa: AllCbsa[];
 };
 
-// holds data for current cbsa
+// the chosen metro's own numbers
 export type CurCbsa = {
   cbsa_code: number;
   occ_code: string;
@@ -44,7 +45,7 @@ export type CurCbsa = {
   rpp_housing: number;
 };
 
-// holds scores for current cbsa
+// the chosen metro's scores, and how many percent of metros score lower
 export type Scores = {
   demand_score: number;
   demand_percentile: number;
@@ -59,7 +60,7 @@ export type Scores = {
   opportunity_percentile: number;
 };
 
-// holds data for all cbsa
+// one metro in the list of all of them, for the chart and the rankings
   export type AllCbsa = {
     cbsa_code: number;
     area_title: string;
@@ -93,18 +94,25 @@ export type Scores = {
     opportunity_percentile: number;
   };
 
+/**
+ * Takes the metro and the occupation from the page's address, and asks the API for their data.
+ *
+ * Shows the whole dashboard: the scores, the main numbers, the rankings, the chart and the
+ * details. It loads everything once and hands it to each card, so all the cards agree. While it
+ * waits it shows a loading screen, and when there is nothing to show it says why.
+ */
 export function Dashboard() {
 
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
 
-  // grabs occupation and area from state
+  // get the names the visitor searched for, which are empty when the page is opened from a link
   const location = useLocation();
   const { occupation, area } = location.state ?? {
     occupation: "",
     area: "",
   };
 
-  // grabs cbsa_code and occ_code from url params
+  // get the metro and occupation codes from the address
   const { cbsa_code, occ_code } = useParams<{
     cbsa_code: string;
     occ_code: string;
@@ -117,7 +125,7 @@ export function Dashboard() {
   } | null>(null);
   const page = `${occ_code}/${cbsa_code}`;
 
-  // initial load of dashboard data
+  // load the data again each time the address changes to another metro or occupation
   useEffect(() => {
   // turns false when the user moves on, so a late response can't replace the new page
   let isCurrent = true;
@@ -133,17 +141,20 @@ export function Dashboard() {
           return;
         }
 
+        // any other error answer counts as a failed request
         if (!response.ok) {
           throw new Error(`Dashboard request failed with status ${response.status}`);
         }
 
         const data = await response.json();
 
+        // show the new data, and clear the message from an earlier page
         if (isCurrent) {
           setDashboardData(data);
           setProblem(null);
         }
       } catch (error) {
+        // report the problem, and tell the visitor the page couldn't load
         console.error(error);
         captureException(error);
         if (isCurrent) setProblem({ page, type: "failed" });
@@ -195,8 +206,8 @@ export function Dashboard() {
 }
 
   console.log(dashboardData);
-  // returns all demand, salary, or cost scores as dictionary with pairs {cbsa: score}
 
+  // give every card the same data
   return (
     <div className={styles.page}>
 

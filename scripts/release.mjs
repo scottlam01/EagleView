@@ -23,10 +23,12 @@ const BREAKING_PATTERN = /^\w+(\([^)]*\))?!:/;
 const FEATURE_PATTERN = /^feat(\([^)]*\))?:/;
 const SMALL_CHANGE_PATTERN = /^(fix|perf|refactor)(\([^)]*\))?:/;
 
+// Runs a git command in the repo and returns what it prints
 function runGit(...options) {
   return execFileSync('git', options, { cwd: REPO_FOLDER, encoding: 'utf8' }).trim();
 }
 
+// Shows a message and ends the script without changing anything more
 function stop(message) {
   console.error(message);
   process.exit(1);

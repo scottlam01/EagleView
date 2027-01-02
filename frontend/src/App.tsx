@@ -4,8 +4,10 @@ import { Dashboard } from './pages/Dashboard';
 import { Toaster } from "sonner";
 import { Methodology } from './pages/Methodology';
 
-
-// root,  layout,  router
+/**
+ * Takes nothing, and picks the page that belongs to the address: search, a dashboard or the
+ * methodology. Toaster shows the small pop-up messages, such as when a search isn't valid.
+ */
 export default function App() {
   return(
     <>

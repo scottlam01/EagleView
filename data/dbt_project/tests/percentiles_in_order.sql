@@ -1,6 +1,7 @@
 -- A higher wage percentile can't be below a lower one. Hidden wages are left out first,
 -- so the ones on either side of a gap still get compared
 with published as (
+  -- Put each job's five wages in a list, from the lowest percentile to the highest
   select
     occ_code,
     cbsa_code,
@@ -9,6 +10,7 @@ with published as (
   from {{ ref('jobs') }}
 )
 
+-- Return the rows whose wages change when they are sorted. Any row returned fails the test
 select *
 from published
 where yearly <> array(select wage from unnest(yearly) as wage order by wage)

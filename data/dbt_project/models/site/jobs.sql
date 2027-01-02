@@ -1,3 +1,5 @@
+-- One row per occupation in each metro: how many people work in it and what they earn.
+-- h_ is hourly pay, a_ is yearly pay, and pct25 is the wage that 25% of workers earn less than
 select
   cbsa_code,
   occ_code,
