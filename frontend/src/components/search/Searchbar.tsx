@@ -462,7 +462,11 @@ useEffect(() => {
             type="text"
             value={queryOccupation}
             placeholder=""
-            onChange={(e) => setQueryOccupation(e.currentTarget.value)}
+            onChange={(e) => {
+              setQueryOccupation(e.currentTarget.value);
+              // forget the last pick, or the search would open it instead of the new text
+              setSelectedOccCode(null);
+            }}
             onFocus={() => {
               setIsOccupationFocused(true);
               setIsAreaFocused(false);
@@ -509,7 +513,11 @@ useEffect(() => {
           }}
           value={queryAreas}
           placeholder=""
-          onChange={(e) => setQueryAreas(e.currentTarget.value)}
+          onChange={(e) => {
+            setQueryAreas(e.currentTarget.value);
+            // forget the last pick here too
+            setSelectedCbsaCode(null);
+          }}
           onFocus={() => {
             setIsAreaFocused(true);
             setIsOccupationFocused(false);
