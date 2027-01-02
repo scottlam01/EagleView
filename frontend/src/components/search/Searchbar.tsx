@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect, useCallback, useId } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from "react-router-dom";
 import styles from './Searchbar.module.css';
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { TextInput, ActionIcon } from '@mantine/core';
 
-import { IconBriefcase, IconMapPin, IconSearch } from '@tabler/icons-react';
+import { IconBriefcase, IconMapPin, IconSearch, IconX } from '@tabler/icons-react';
 
 // example searches shown while the inputs are empty
 const idleOccupations = [
@@ -219,10 +220,64 @@ interface SearchbarProps {
   isLarge?: boolean;
 }
 
+interface ClearButtonProps {
+  label: string;
+  onClear: () => void;
+}
+
+// the x at the right end of a large box
+function ClearButton({ label, onClear }: ClearButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.clearButton}
+      aria-label={label}
+      // keeps the cursor where it is during the press. Without this the box loses it first, which
+      // closes the list, and some browsers give it to the box itself
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
+      onClick={onClear}
+    >
+      <IconX size={20} stroke={2} />
+    </button>
+  );
+}
+
+interface SuggestionListProps {
+  isLarge: boolean;
+  children: ReactNode;
+}
+
+// the list under a box. The large version puts the scrolling list inside a second element, which
+// draws the rounded box. Searchbar.module.css says why
+function SuggestionList({ isLarge, children }: SuggestionListProps) {
+  // the large version draws the rounded box around the list that scrolls
+  if (isLarge) {
+    return (
+      <div className={styles.dropdown}>
+        <ul
+          // a press on the scrollbar lands on the list itself. Left alone, it takes the cursor out of
+          // the input, which closes the list. Presses on a suggestion are left to pick it
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              event.preventDefault();
+            }
+          }}
+        >
+          {children}
+        </ul>
+      </div>
+    );
+  }
+  return <ul className={styles.dropdown}>{children}</ul>;
+}
+
 /**
  * Shows the two search boxes: one for an occupation and one for a metro. isLarge gives the home
- * page's version, with labels, icons and a bigger button. It stacks on phones and takes its colors
- * from the page. Without it, this is the small version at the top of the other pages.
+ * page's version, with labels, icons, a bigger button and an x in each box that empties it. It stacks
+ * on phones and takes its colors from the page. Without it, this is the small version at the top of
+ * the other pages.
  *
  * It asks the API for suggestions while the visitor types, and opens the dashboard for the two
  * they pick. A search needs a picked suggestion from each list, because the dashboard looks up
@@ -498,10 +553,37 @@ useEffect(() => {
     }
   };
 
+  // empties the occupation box for the x button: forgets the pick, drops any reply still on its way
+  // and puts the cursor in the box
+  const clearOccupation = () => {
+    occupationRequest.current?.abort();
+    // update the page before moving the cursor, so focusing the box can't ask about the old text.
+    // Marking it focused already stops an example from flashing by
+    flushSync(() => {
+      setQueryOccupation("");
+      setSelectedOccCode(null);
+      setOccupationSuggestions([]);
+      setIsOccupationFocused(true);
+    });
+    document.getElementById(occupationId)?.focus();
+  };
+
+  // does the same for the metro box
+  const clearArea = () => {
+    areaRequest.current?.abort();
+    flushSync(() => {
+      setQueryAreas("");
+      setSelectedCbsaCode(null);
+      setAreaSuggestions([]);
+      setIsAreaFocused(true);
+    });
+    document.getElementById(areaId)?.focus();
+  };
+
   // occupation suggestions. They react when the mouse is pressed, because waiting for the full
   // click would let the box close the list first
   const occupationList = occupationSuggestions.length > 0 && (
-    <ul className={styles.dropdown}>
+    <SuggestionList isLarge={isLarge}>
       {occupationSuggestions.map((occupation) => (
         <li
           key={occupation.occ_code}
@@ -518,12 +600,12 @@ useEffect(() => {
           {occupation.occ_title}
         </li>
       ))}
-    </ul>
+    </SuggestionList>
   );
 
   // metro suggestions, which work the same way
   const areaList = areaSuggestions.length > 0 && (
-    <ul className={styles.dropdown}>
+    <SuggestionList isLarge={isLarge}>
       {areaSuggestions.map((areas) => (
         <li
           key={areas.cbsa_code}
@@ -539,7 +621,7 @@ useEffect(() => {
           {areas.area_title}
         </li>
       ))}
-    </ul>
+    </SuggestionList>
   );
 
   return ( 
@@ -552,7 +634,7 @@ useEffect(() => {
 
         {isLarge && (
           <>
-            <IconBriefcase className={styles.fieldIcon} size={22} stroke={1.75} />
+            <IconBriefcase className={styles.fieldIcon} size={24} stroke={1.75} />
             <label htmlFor={occupationId} className={styles.fieldLabel}>Occupation</label>
           </>
         )}
@@ -607,6 +689,10 @@ useEffect(() => {
 
         </div>
 
+        {isLarge && queryOccupation && (
+          <ClearButton label="Clear occupation" onClear={clearOccupation} />
+        )}
+
         {/* the large version shows its suggestions under the box they belong to */}
         {isLarge && occupationList}
 
@@ -619,7 +705,7 @@ useEffect(() => {
       
       {isLarge ? (
         <>
-          <IconMapPin className={styles.fieldIcon} size={22} stroke={1.75} />
+          <IconMapPin className={styles.fieldIcon} size={24} stroke={1.75} />
           <label htmlFor={areaId} className={styles.fieldLabel}>Metro area</label>
         </>
       ) : (
@@ -690,6 +776,8 @@ useEffect(() => {
 
       </div>
 
+      {isLarge && queryAreas && <ClearButton label="Clear metro area" onClear={clearArea} />}
+
       {isLarge && areaList}
       
     </div>
@@ -697,7 +785,7 @@ useEffect(() => {
     {/* the large version has its own search button, which is wide on phones */}
     {isLarge && (
       <button type="button" className={styles.largeButton} onClick={handleSearch}>
-        <IconSearch size={22} stroke={2} />
+        <IconSearch size={24} stroke={2} />
         <span>Search</span>
       </button>
     )}

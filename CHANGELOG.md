@@ -19,7 +19,7 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 
 - The site uses May 2025 wages and 2025 prices. Boston, Cleveland, Providence and other metros now have a cost score.
 - Searches and dashboards load faster, because the API reuses its database connections.
-- The home page has the new EagleView logo and a larger search box with labels. It fits on phones.
+- The home page has the new EagleView logo and a larger search box with labels and a button in each box to clear it. It fits on phones.
 
 ### Fixed
 

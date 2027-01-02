@@ -108,17 +108,18 @@ button {
 .large {
   display: grid;
   grid-template-columns: 1fr 1.1fr auto;
-  width: min(50rem, 100%);
-  padding: 0.5rem;
-  border-radius: 20px;
+  width: min(60rem, 100%);
+  padding: 0.6rem;
+  border-radius: 22px;
   background-color: var(--panel);
   box-shadow: var(--shadow);
 }
 
 .large .occupationSearchContainer,
 .large .areaSearchContainer {
-  /* leaves room for the icon on the left */
-  padding: 0.5rem 1rem 0.5rem 3.1rem;
+  /* leaves room for the icon on the left, and for the x on the right so the text never moves or runs
+     under it */
+  padding: 0.6rem 3.25rem 0.6rem 3.3rem;
   width: auto;
   min-width: 0;
   outline: none;
@@ -153,20 +154,20 @@ button {
 
 .fieldLabel {
   display: block;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 700;
 }
 
 .large .occupationInputContainer,
 .large .areaInputContainer {
-  height: 1.9rem;
+  height: 2.1rem;
   border-radius: 0;
   box-shadow: none;
-  font-size: 1.05rem;
+  font-size: 1.15rem;
 }
 
 .large input {
-  height: 1.9rem;
+  height: 2.1rem;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -183,7 +184,7 @@ button {
   left: 0;
   display: block;
   color: var(--hint);
-  line-height: 1.9rem;
+  line-height: 2.1rem;
   /* long examples end in … instead of stopping mid-word */
   text-overflow: ellipsis;
 }
@@ -196,21 +197,66 @@ button {
   border-radius: 14px;
   background-color: var(--panel);
   box-shadow: var(--shadow);
+  /* cuts the scrollbar to the rounded corners */
+  max-height: none;
+  overflow: hidden;
+}
+
+/* The list scrolls inside that box and has no background of its own. When one element had both,
+   Chrome run with the graphics card turned off drew a dark band over the sky above the search bar */
+.large .dropdown ul {
+  /* the same height as before, less the box's border */
+  max-height: calc(15rem - 2px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
 
 .large .dropdown li {
   padding: 0.7rem 1rem;
+  font-size: 1.1rem;
 }
 
 .large .dropdown li:hover {
   background-color: var(--panel-hover);
 }
 
+/* The x that empties a box, level with the typed text. It is big enough to press with a thumb, and
+   sits over the room the box keeps for it, so it doesn't make the box taller. Its size also replaces
+   the one every button gets above */
+.clearButton {
+  position: absolute;
+  /* the box's bottom padding plus half the input's height, which is the middle of the text */
+  bottom: calc(0.6rem + 1.05rem);
+  right: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--quiet);
+  transform: translateY(50%);
+  cursor: pointer;
+}
+
+.clearButton:hover {
+  color: var(--ink);
+}
+
+.clearButton:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
 .largeButton {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   margin: 0 0.5rem;
   border: 0;
   border-radius: 50%;
@@ -252,7 +298,7 @@ button {
     justify-content: center;
     gap: 0.5rem;
     width: auto;
-    height: 48px;
+    height: 52px;
     margin: 0.5rem;
     border-radius: 14px;
     /* White on orange has enough contrast for large text, but not for small text. Bold text counts
