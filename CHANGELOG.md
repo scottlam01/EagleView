@@ -13,14 +13,17 @@ What changed in EagleView, newest first. The layout follows [Keep a Changelog](h
 - The refresh can run every month on AWS Lambda. It keeps each BLS and BEA file in S3, and the AWS setup is in `infra/aws.yml`.
 - `create_logins.sql` makes two limited database logins: one that only reads for the website, and one for the refresh.
 - `add_keys.sql` adds the primary and foreign keys that the live tables were missing.
+- The home page has a moving sky, a light and dark mode, and a button to pause the clouds.
 
 ### Changed
 
 - The site uses May 2025 wages and 2025 prices. Boston, Cleveland, Providence and other metros now have a cost score.
 - Searches and dashboards load faster, because the API reuses its database connections.
+- The home page has the new EagleView logo and a larger search box with labels and a button in each box to clear it. It fits on phones.
 
 ### Fixed
 
+- A slow search suggestion no longer reopens the list after you pick, leave the box or type something else.
 - Dashboard and methodology links open directly, and still work after a refresh.
 - Dashboards load for occupations where no metro has a wage. The salary and opportunity scores show as unavailable.
 - The rankings table updates when you search for another occupation from the dashboard.

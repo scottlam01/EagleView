@@ -104,3 +104,213 @@ button {
   width: 2.4rem;
 }
 
+/* The large version on the home page. Its colors come from Home.module.css */
+.large {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr auto;
+  width: min(60rem, 100%);
+  padding: 0.6rem;
+  border-radius: 22px;
+  background-color: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.large .occupationSearchContainer,
+.large .areaSearchContainer {
+  /* leaves room for the icon on the left, and for the x on the right so the text never moves or runs
+     under it */
+  padding: 0.6rem 3.25rem 0.6rem 3.3rem;
+  width: auto;
+  min-width: 0;
+  outline: none;
+}
+
+.large .areaSearchContainer {
+  border-left: 1px solid var(--line);
+}
+
+/* The small version uses these to make room for its tip */
+.large .occupationSearchContainer::before,
+.large .areaSearchContainer::before {
+  content: none;
+}
+
+.fieldIcon {
+  position: absolute;
+  top: 50%;
+  left: 0.9rem;
+  color: var(--quiet);
+  transform: translateY(-50%);
+  /* a press on the icon goes to the box behind it, which puts the cursor in the input */
+  pointer-events: none;
+}
+
+/* The orange icon shows where the cursor is, without drawing a line around the box. It looks at
+   the input itself, because picking a suggestion can leave focus on the box, with no cursor */
+.large .occupationSearchContainer:has(input:focus) .fieldIcon,
+.large .areaSearchContainer:has(input:focus) .fieldIcon {
+  color: var(--active);
+}
+
+.fieldLabel {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.large .occupationInputContainer,
+.large .areaInputContainer {
+  height: 2.1rem;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 1.15rem;
+}
+
+.large input {
+  height: 2.1rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--active);
+  /* a long name ends in … while the box isn't being typed in */
+  text-overflow: ellipsis;
+}
+
+.large .idleText {
+  right: 0;
+  left: 0;
+  display: block;
+  color: var(--hint);
+  line-height: 2.1rem;
+  /* long examples end in … instead of stopping mid-word */
+  text-overflow: ellipsis;
+}
+
+.large .dropdown {
+  z-index: 3;
+  top: calc(100% + 12px);
+  left: 0;
+  border-color: var(--line);
+  border-radius: 14px;
+  background-color: var(--panel);
+  box-shadow: var(--shadow);
+  /* cuts the scrollbar to the rounded corners */
+  max-height: none;
+  overflow: hidden;
+}
+
+/* The list scrolls inside that box and has no background of its own. When one element had both,
+   Chrome run with the graphics card turned off drew a dark band over the sky above the search bar */
+.large .dropdown ul {
+  /* the same height as before, less the box's border */
+  max-height: calc(15rem - 2px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.large .dropdown li {
+  padding: 0.7rem 1rem;
+  font-size: 1.1rem;
+}
+
+.large .dropdown li:hover {
+  background-color: var(--panel-hover);
+}
+
+/* The x that empties a box, level with the typed text. It is big enough to press with a thumb, and
+   sits over the room the box keeps for it, so it doesn't make the box taller. Its size also replaces
+   the one every button gets above */
+.clearButton {
+  position: absolute;
+  /* the box's bottom padding plus half the input's height, which is the middle of the text */
+  bottom: calc(0.6rem + 1.05rem);
+  right: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--quiet);
+  transform: translateY(50%);
+  cursor: pointer;
+}
+
+.clearButton:hover {
+  color: var(--ink);
+}
+
+.clearButton:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.largeButton {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 0.5rem;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--action);
+  color: var(--on-action);
+  cursor: pointer;
+}
+
+.largeButton:hover {
+  background-color: var(--action-hover);
+}
+
+.largeButton:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Hides the word on wide screens, but keeps it for screen readers */
+.largeButton span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 40rem) {
+  .large {
+    grid-template-columns: 1fr;
+  }
+
+  .large .areaSearchContainer {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .largeButton {
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: 0.5rem;
+    width: auto;
+    height: 52px;
+    margin: 0.5rem;
+    border-radius: 14px;
+    /* White on orange has enough contrast for large text, but not for small text. Bold text counts
+       as large from about 1.17rem, so don't make this smaller */
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+
+  .largeButton span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}

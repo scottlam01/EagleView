@@ -1,11 +1,13 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useId } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from "react-router-dom";
 import styles from './Searchbar.module.css';
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { TextInput, ActionIcon } from '@mantine/core';
 
-import { IconSearch } from '@tabler/icons-react';
+import { IconBriefcase, IconMapPin, IconSearch, IconX } from '@tabler/icons-react';
 
 // example searches shown while the inputs are empty
 const idleOccupations = [
@@ -214,14 +216,74 @@ const idleAreas =[
   "Rapid City, SD"
 ]
 
+interface SearchbarProps {
+  isLarge?: boolean;
+}
+
+interface ClearButtonProps {
+  label: string;
+  onClear: () => void;
+}
+
+// the x at the right end of a large box
+function ClearButton({ label, onClear }: ClearButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.clearButton}
+      aria-label={label}
+      // keeps the cursor where it is during the press. Without this the box loses it first, which
+      // closes the list, and some browsers give it to the box itself
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
+      onClick={onClear}
+    >
+      <IconX size={20} stroke={2} />
+    </button>
+  );
+}
+
+interface SuggestionListProps {
+  isLarge: boolean;
+  children: ReactNode;
+}
+
+// the list under a box. The large version puts the scrolling list inside a second element, which
+// draws the rounded box. Searchbar.module.css says why
+function SuggestionList({ isLarge, children }: SuggestionListProps) {
+  // the large version draws the rounded box around the list that scrolls
+  if (isLarge) {
+    return (
+      <div className={styles.dropdown}>
+        <ul
+          // a press on the scrollbar lands on the list itself. Left alone, it takes the cursor out of
+          // the input, which closes the list. Presses on a suggestion are left to pick it
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              event.preventDefault();
+            }
+          }}
+        >
+          {children}
+        </ul>
+      </div>
+    );
+  }
+  return <ul className={styles.dropdown}>{children}</ul>;
+}
+
 /**
- * Takes nothing, and shows the two search boxes: one for an occupation and one for a metro.
+ * Shows the two search boxes: one for an occupation and one for a metro. isLarge gives the home
+ * page's version, with labels, icons, a bigger button and an x in each box that empties it. It stacks
+ * on phones and takes its colors from the page. Without it, this is the small version at the top of
+ * the other pages.
  *
  * It asks the API for suggestions while the visitor types, and opens the dashboard for the two
  * they pick. A search needs a picked suggestion from each list, because the dashboard looks up
  * codes and not the typed text.
  */
-export default function Searchbar () {
+export default function Searchbar ({ isLarge = false }: SearchbarProps) {
 
   const API_URL = import.meta.env.VITE_API_URL;
 
@@ -260,11 +322,19 @@ export default function Searchbar () {
   const [selectedCbsaCode, setSelectedCbsaCode] = useState<string | null>(null);
   const [selectedOccCode, setSelectedOccCode] = useState<string | null>(null);
 
+  // the latest suggestion request from each box. Cancelling it means its reply is never shown
+  const occupationRequest = useRef<AbortController | null>(null);
+  const areaRequest = useRef<AbortController | null>(null);
+
   // used to tell whether a click was outside a box
   const occupationSearchRef = useRef<HTMLDivElement>(null);
   const areaSearchRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
+
+  // ties each label to its box
+  const occupationId = useId();
+  const areaId = useId();
 
   // show another example occupation every 3 seconds, until the visitor clicks in or types
   useEffect(() => {
@@ -292,39 +362,67 @@ export default function Searchbar () {
     return () => clearInterval(timer);
   }, [queryAreas, isAreaFocused]);
 
-  // asks the API for occupations that match the text. An empty box gets no suggestions
+  // asks the API for occupations that match the text. An empty box gets no suggestions. A reply is
+  // shown only if no newer text has replaced its request and the cursor is still in the box, so a
+  // slow one can't reopen the list
   const fetchOccupations = useCallback(async (query: string) => {
+    // cancel the request for the earlier text
+    occupationRequest.current?.abort();
+
     if (!query.trim()) {
       setOccupationSuggestions([]);
       return;
     }
+    // send the new request, and keep hold of it so it can be cancelled
+    const request = new AbortController();
+    occupationRequest.current = request;
     try {
       const response = await fetch(
-        `${API_URL}/occupations?q=${encodeURIComponent(query)}`
+        `${API_URL}/occupations?q=${encodeURIComponent(query)}`,
+        { signal: request.signal }
       );
       const data = await response.json();
-      setOccupationSuggestions(data);
+      // drop the reply if it was cancelled, or if the visitor has left the box
+      if (!request.signal.aborted && document.activeElement?.id === occupationId) {
+        setOccupationSuggestions(data);
+      }
     } catch (error) {
-      console.error(error);
+      // cancelling a request also lands here, and that isn't a problem to report
+      if (!request.signal.aborted) {
+        console.error(error);
+      }
     }
-  }, [API_URL]);
+  }, [API_URL, occupationId]);
 
-  // asks the API for metros that match the text, or for a whole state if it's a state's name
+  // does the same for metros, or lists a whole state if the text is a state's name
   const fetchAreas = useCallback(async (query: string) => {
+    // cancel the request for the earlier text
+    areaRequest.current?.abort();
+
     if (!query.trim()) {
       setAreaSuggestions([]);
       return;
     }
+    // send the new request, and keep hold of it so it can be cancelled
+    const request = new AbortController();
+    areaRequest.current = request;
     try {
       const response = await fetch(
-        `${API_URL}/areas?q=${encodeURIComponent(query)}`
+        `${API_URL}/areas?q=${encodeURIComponent(query)}`,
+        { signal: request.signal }
       );
       const data = await response.json();
-      setAreaSuggestions(data);
+      // drop the reply if it was cancelled, or if the visitor has left the box
+      if (!request.signal.aborted && document.activeElement?.id === areaId) {
+        setAreaSuggestions(data);
+      }
     } catch (error) {
-      console.error(error);
+      // cancelling a request also lands here, and that isn't a problem to report
+      if (!request.signal.aborted) {
+        console.error(error);
+      }
     }
-  }, [API_URL]);
+  }, [API_URL, areaId]);
 
   // look for occupations as the visitor types
   useEffect(() => {
@@ -358,6 +456,12 @@ export default function Searchbar () {
 
     return () => clearTimeout(timer);
   }, [queryAreas, fetchAreas]);
+
+  // cancel any request still waiting when the search boxes leave the page
+  useEffect(() => () => {
+    occupationRequest.current?.abort();
+    areaRequest.current?.abort();
+  }, []);
 
   // close the occupation suggestions when the visitor clicks somewhere else
   useEffect(() => {
@@ -429,12 +533,111 @@ useEffect(() => {
   };
 }, []);
 
+  // on the large version, a press on a box's empty space puts the cursor in its input, so the box
+  // never looks in use without one. Presses on anything inside the box are left alone
+  const focusInputOnPress = (inputId: string) => (event: ReactMouseEvent) => {
+    if (event.target === event.currentTarget) {
+      // stops the press from focusing the box itself, which would also close an open list
+      event.preventDefault();
+      document.getElementById(inputId)?.focus();
+    }
+  };
+
+  // after the visitor leaves a large box, shows a long name from its start again. Firefox would leave
+  // it scrolled to the end, and ignores the reset if it runs before the input has lost focus
+  const showStartOfText = (input: HTMLInputElement) => {
+    if (isLarge) {
+      requestAnimationFrame(() => {
+        input.scrollLeft = 0;
+      });
+    }
+  };
+
+  // empties the occupation box for the x button: forgets the pick, drops any reply still on its way
+  // and puts the cursor in the box
+  const clearOccupation = () => {
+    occupationRequest.current?.abort();
+    // update the page before moving the cursor, so focusing the box can't ask about the old text.
+    // Marking it focused already stops an example from flashing by
+    flushSync(() => {
+      setQueryOccupation("");
+      setSelectedOccCode(null);
+      setOccupationSuggestions([]);
+      setIsOccupationFocused(true);
+    });
+    document.getElementById(occupationId)?.focus();
+  };
+
+  // does the same for the metro box
+  const clearArea = () => {
+    areaRequest.current?.abort();
+    flushSync(() => {
+      setQueryAreas("");
+      setSelectedCbsaCode(null);
+      setAreaSuggestions([]);
+      setIsAreaFocused(true);
+    });
+    document.getElementById(areaId)?.focus();
+  };
+
+  // occupation suggestions. They react when the mouse is pressed, because waiting for the full
+  // click would let the box close the list first
+  const occupationList = occupationSuggestions.length > 0 && (
+    <SuggestionList isLarge={isLarge}>
+      {occupationSuggestions.map((occupation) => (
+        <li
+          key={occupation.occ_code}
+          onMouseDown={() => {
+            // a reply still on its way mustn't bring the list back
+            occupationRequest.current?.abort();
+            isSelectingOccupation.current = true;
+            setQueryOccupation(occupation.occ_title);
+            setSelectedOccCode(occupation.occ_code);
+            console.log(selectedOccCode);
+            setOccupationSuggestions([]);
+          }}
+        >
+          {occupation.occ_title}
+        </li>
+      ))}
+    </SuggestionList>
+  );
+
+  // metro suggestions, which work the same way
+  const areaList = areaSuggestions.length > 0 && (
+    <SuggestionList isLarge={isLarge}>
+      {areaSuggestions.map((areas) => (
+        <li
+          key={areas.cbsa_code}
+          onMouseDown={() => {
+            // drop a late reply here too
+            areaRequest.current?.abort();
+            isSelectingArea.current = true;
+            setQueryAreas(areas.area_title);
+            setSelectedCbsaCode(areas.cbsa_code);
+            setAreaSuggestions([]);
+          }}
+        >
+          {areas.area_title}
+        </li>
+      ))}
+    </SuggestionList>
+  );
+
   return ( 
-    <div className = {styles.searchbarContainer}>
+    <div className = {`${styles.searchbarContainer} ${isLarge ? styles.large : ''}`}>
 
       {/* occupation box, with a moving example in it while it's empty */}
       <div tabIndex={-1} onBlur={() => setOccupationSuggestions([])} 
+      onMouseDown={isLarge ? focusInputOnPress(occupationId) : undefined}
       className = {styles.occupationSearchContainer}>
+
+        {isLarge && (
+          <>
+            <IconBriefcase className={styles.fieldIcon} size={24} stroke={1.75} />
+            <label htmlFor={occupationId} className={styles.fieldLabel}>Occupation</label>
+          </>
+        )}
 
         <div className={styles.occupationInputContainer}>
           <AnimatePresence mode="wait">
@@ -452,17 +655,23 @@ useEffect(() => {
             )}
           </AnimatePresence>
 
+          {/* only the small version rounds the box's left end. On the large one, round corners
+              would cut off the text, the highlight and the cursor */}
           <TextInput
             styles={{
               input: {
                 font: 'inherit',
-                borderRadius: '22px 0 0 22px',
+                ...(!isLarge && { borderRadius: '22px 0 0 22px' }),
               },
             }}
+            id={occupationId}
+            aria-label={isLarge ? undefined : 'Occupation'}
             type="text"
             value={queryOccupation}
             placeholder=""
             onChange={(e) => {
+              // a reply still on its way is for the old text
+              occupationRequest.current?.abort();
               setQueryOccupation(e.currentTarget.value);
               // forget the last pick, or the search would open it instead of the new text
               setSelectedOccCode(null);
@@ -472,20 +681,38 @@ useEffect(() => {
               setIsAreaFocused(false);
               fetchOccupations(queryOccupation);
             }}
-            onBlur={() => setIsOccupationFocused(false)}
+            onBlur={(e) => {
+              setIsOccupationFocused(false);
+              showStartOfText(e.currentTarget);
+            }}
           />
 
         </div>
 
+        {isLarge && queryOccupation && (
+          <ClearButton label="Clear occupation" onClear={clearOccupation} />
+        )}
+
+        {/* the large version shows its suggestions under the box they belong to */}
+        {isLarge && occupationList}
+
     </div>
 
-    {/* metro box, with the search button at its right end */}
+    {/* metro box. The small version has the search button at its right end */}
     <div tabIndex={-1} onBlur={() => setAreaSuggestions([])}  
+    onMouseDown={isLarge ? focusInputOnPress(areaId) : undefined}
     className = {styles.areaSearchContainer}>
       
-      <div className={styles.areaTip}>
-        Tip: Type a full state name to view all CBSA areas in that state.
-      </div>
+      {isLarge ? (
+        <>
+          <IconMapPin className={styles.fieldIcon} size={24} stroke={1.75} />
+          <label htmlFor={areaId} className={styles.fieldLabel}>Metro area</label>
+        </>
+      ) : (
+        <div className={styles.areaTip}>
+          Tip: Type a full state name to view all CBSA areas in that state.
+        </div>
+      )}
 
       <div className={styles.areaInputContainer}>
         <AnimatePresence mode="wait">
@@ -503,17 +730,21 @@ useEffect(() => {
           )}
         </AnimatePresence>
 
+        {/* the rounded right end and the space for a button are also only for the small version */}
         <TextInput
           styles={{
             input: {
               font: 'inherit',
-              borderRadius: '0 22px 22px 0',
-              paddingRight: '50px',
+              ...(!isLarge && { borderRadius: '0 22px 22px 0', paddingRight: '50px' }),
             },
           }}
+          id={areaId}
+          aria-label={isLarge ? undefined : 'Metro area'}
           value={queryAreas}
           placeholder=""
           onChange={(e) => {
+            // the reply on its way is for the old text here too
+            areaRequest.current?.abort();
             setQueryAreas(e.currentTarget.value);
             // forget the last pick here too
             setSelectedCbsaCode(null);
@@ -523,8 +754,11 @@ useEffect(() => {
             setIsOccupationFocused(false);
             fetchAreas(queryAreas);
           }}
-          onBlur={() => setIsAreaFocused(false)}
-          rightSection={
+          onBlur={(e) => {
+            setIsAreaFocused(false);
+            showStartOfText(e.currentTarget);
+          }}
+          rightSection={!isLarge && (
             <ActionIcon
               style={{
                 backgroundColor: '#2563EB'
@@ -537,52 +771,28 @@ useEffect(() => {
             >
               <IconSearch size={18} stroke={1.5}  />
             </ActionIcon>
-          }
+          )}
         />
 
       </div>
+
+      {isLarge && queryAreas && <ClearButton label="Clear metro area" onClear={clearArea} />}
+
+      {isLarge && areaList}
       
     </div>
 
-    {/* occupation suggestions. They react when the mouse is pressed, because waiting for the full
-        click would let the box close the list first */}
-    {occupationSuggestions.length > 0 && (
-      <ul className={styles.dropdown}>
-        {occupationSuggestions.map((occupation) => (
-          <li
-            key={occupation.occ_code}
-            onMouseDown={() => {
-              isSelectingOccupation.current = true;
-              setQueryOccupation(occupation.occ_title);
-              setSelectedOccCode(occupation.occ_code);
-              console.log(selectedOccCode);
-              setOccupationSuggestions([]);
-            }}
-          >
-            {occupation.occ_title}
-          </li>
-        ))}
-      </ul>
+    {/* the large version has its own search button, which is wide on phones */}
+    {isLarge && (
+      <button type="button" className={styles.largeButton} onClick={handleSearch}>
+        <IconSearch size={24} stroke={2} />
+        <span>Search</span>
+      </button>
     )}
 
-    {/* metro suggestions, which work the same way */}
-    {areaSuggestions.length > 0 && (
-      <ul className={styles.dropdown}>
-        {areaSuggestions.map((areas) => (
-          <li
-            key={areas.cbsa_code}
-            onMouseDown={() => {
-              isSelectingArea.current = true;
-              setQueryAreas(areas.area_title);
-              setSelectedCbsaCode(areas.cbsa_code);
-              setAreaSuggestions([]);
-            }}
-          >
-            {areas.area_title}
-          </li>
-        ))}
-      </ul>
-    )}
+    {/* the small version shows its suggestions under both boxes */}
+    {!isLarge && occupationList}
+    {!isLarge && areaList}
 
     
     
