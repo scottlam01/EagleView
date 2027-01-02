@@ -4,6 +4,12 @@ interface TableOfContentsProps {
   onSectionClick: (id: string) => void;
 }
 
+/**
+ * Takes a function to call when a section is clicked, and lists the methodology's sections.
+ *
+ * The ids have to match the headings in MethodologyContent.md, because they are made from the
+ * heading text. If a heading changes, change its id here too.
+ */
 const TableOfContents = ({
   onSectionClick,
 }: TableOfContentsProps) => {

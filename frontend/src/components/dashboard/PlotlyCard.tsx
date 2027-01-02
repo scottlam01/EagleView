@@ -11,20 +11,28 @@ type PlotlyCardProps = {
   dashboardData: DashboardData;
 }
 
+/**
+ * Takes the dashboard's data and draws every metro as a bubble, with demand going across and
+ * salary going up.
+ *
+ * The color is the opportunity score, the size is the number of jobs, and the star is the
+ * chosen metro. This shows the tradeoff between pay and demand, which a ranking can't. A menu
+ * limits the chart to one state.
+ */
 export default function PlotlyCard ({dashboardData,
   }: PlotlyCardProps) {
 
     const [selectedState, setSelectedState] = useState("ALL");
     const [opened, setOpened] = useState(false);
 
-    // get available states from chartData
+    // list each state once, in alphabetical order, for the menu
     const availableStates = [
       ...new Set(
         dashboardData.all_cbsa.map((cbsa) => cbsa.prim_state)
       ),
     ].sort();
 
-    // chartData
+    // keep only the metros in the chosen state, or all of them
     const chartData =
     selectedState === "ALL"
       ? dashboardData.all_cbsa
@@ -32,12 +40,12 @@ export default function PlotlyCard ({dashboardData,
           (cbsa) => cbsa.prim_state === selectedState
         );
 
-    // sorted employment values
+    // put the job counts in order, to see where each metro falls among them
     const sortedEmployment = chartData
     .map(c => c.demand.tot_emp)
     .sort((a, b) => a - b);
 
-    // create menu items
+    // make a menu item for each state
     const stateItems = availableStates.map((state) => (
       <Menu.Item
         key={state}
@@ -47,32 +55,36 @@ export default function PlotlyCard ({dashboardData,
       </Menu.Item>
     ));    
 
+    // returns how high a job count ranks among the metros on the chart, from 0 to 1
     function getEmploymentPercentile(emp: number) {
       const count = sortedEmployment.filter(v => v <= emp).length;
 
       return (count - 1) / (sortedEmployment.length - 1);
     }
+    // returns the width of a bubble in pixels. It uses the rank and not the job count itself,
+    // because the biggest metros have so many jobs that the other bubbles would be tiny
     function getBubbleSize(emp: number) {
       const p = getEmploymentPercentile(emp);
 
       if (p < 0.30) {
-        return 10; // Q1 // 10
+        return 10; // the lowest 30%
       }
 
       else if (p < 0.50) {
-        return 15; // Q2 // 15
+        return 15; // up to the middle
       }
 
       else if (p < 0.90) {
-        return 15; // Q3 // 15
+        return 15; // up to the top 10%, the same size as the step before
       }
 
-      return 30; // Q4 // 50
+      return 30; // the top 10%. A state with one metro ends up here too
     }
 
     return (
     <Card className={styles.chartCard}>
 
+      {/* the state menu and the title */}
       <div className={styles.chartHeader}>
         
         <Menu
@@ -108,6 +120,7 @@ export default function PlotlyCard ({dashboardData,
 
       </div>
 
+      {/* the chart. customdata holds the extra values that the hover box shows */}
       <div className={styles.chartContainer}>
         <Plot
           data={[

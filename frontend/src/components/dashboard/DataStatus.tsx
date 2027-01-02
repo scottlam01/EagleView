@@ -27,12 +27,18 @@ function formatUpdate(time: string): string {
   return new Date(time).toLocaleDateString("en-US", { dateStyle: "medium" });
 }
 
-// says how old the data is. It asks for this itself, once the dashboard is on screen,
-// so a slow or failed answer can't hold up the scores. Without an answer it shows nothing
+/**
+ * Takes nothing, and asks the API how old the data is once the dashboard is on screen.
+ *
+ * Shows the wage release, the price year and the date of the last update in one line, so
+ * visitors can judge how current the numbers are. It makes its own request so that a slow or
+ * failed answer can't hold up the scores. Without an answer it shows nothing.
+ */
 export default function DataStatus() {
 
   const [status, setStatus] = useState<Status | null>(null);
 
+  // ask once, when the line first appears
   useEffect(() => {
     // turns false when the user leaves the dashboard
     let isCurrent = true;
@@ -41,6 +47,7 @@ export default function DataStatus() {
       try {
         const response = await fetch(`${API_URL}/data_status`);
 
+        // treat an error answer like a failed request
         if (!response.ok) {
           throw new Error(`Data status request failed with status ${response.status}`);
         }
@@ -49,6 +56,7 @@ export default function DataStatus() {
 
         if (isCurrent) setStatus(data);
       } catch (error) {
+        // report the problem without showing it, because the dashboard still works
         console.error(error);
         captureException(error);
       }
@@ -68,6 +76,7 @@ export default function DataStatus() {
     status?.updated_at && `Updated ${formatUpdate(status.updated_at)}`,
   ].filter(Boolean) as string[];
 
+  // show nothing when there is nothing to say
   if (parts.length === 0) {
     return null;
   }

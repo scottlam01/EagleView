@@ -39,14 +39,24 @@ REFRESH_LOCK = 20260102
 
 
 def prepare_wages(path):
-  """Return the release and rows of a BLS zip, ready for raw.bls_wages."""
+  """Takes the path of a BLS zip, and returns its release and its rows, ready for raw.bls_wages.
+
+  Only the column names change, to lowercase. The values stay as BLS published them, so the raw
+  table can always be compared with the file.
+  """
   return read_wage_release(path), read_wage_file(path).rename(columns=str.lower)
 
 
 def prepare_prices(path):
-  """Return the release and rows of BEA's zip, with one row per area, price line and year."""
+  """Takes the path of BEA's zip, and returns its release and its rows, ready for raw.bea_prices.
+
+  BEA gives each year its own column, so the table would need a new column every year. This
+  turns them into one row per area, price line and year instead.
+  """
+  # Read the file, and find the year columns by their names, such as 2025
   prices = read_price_file(path)
   years = [column for column in prices.columns if column.isdigit()]
+  # Rename the columns to match the table, then turn the year columns into rows
   rows = prices.rename(columns={
     "GeoFIPS": "geo_fips", "GeoName": "geo_name",
     "LineCode": "line_code", "Description": "description",
@@ -54,32 +64,42 @@ def prepare_prices(path):
     id_vars=["geo_fips", "geo_name", "line_code", "description"],
     value_vars=years, var_name="year", value_name="value",
   )
-  # BEA pads these with spaces and puts quotes inside the code
+  # Clean the area codes and labels. BEA pads these with spaces and puts quotes inside the code
   rows["geo_fips"] = rows["geo_fips"].str.strip(' "')
   rows["description"] = rows["description"].str.strip()
   return read_price_release(path), rows
 
 
 def prepare_definitions(path):
-  """Return the release and rows of the definitions CSV, ready for its raw table."""
+  """Takes the path of the definitions CSV, and returns its release and its rows, as text.
+
+  The release is fixed, because the file follows a classification that rarely changes and
+  doesn't name its year.
+  """
   return DEFINITION_RELEASE, pd.read_csv(path, dtype=str)
 
 
 def fetch_prices(path):
-  """Download BEA's latest file to the path, then prepare it."""
+  """Takes a path, saves BEA's latest file there, and returns its release and its rows.
+
+  BEA allows downloads by script, so this source needs no step by hand. BLS refuses them.
+  """
   download_prices(path)
   return prepare_prices(path)
 
 
 def load_file(database_url, table, prepare, path):
-  """Replace one release in a raw table with the rows in a file, and log the run.
+  """Takes the database address, a raw table, the function that reads its file, and the path.
 
-  The old rows go and the new ones arrive in one transaction, so a load that fails
-  leaves the table as it was. Returns the number of rows loaded.
+  Replaces one release in the table with the rows in the file, logs the run, and returns the
+  number of rows loaded. The old rows go and the new ones arrive in one transaction, so a load
+  that fails leaves the table as it was, and loading a file twice doesn't add its rows twice.
   """
   with logged_run(database_url, table) as save:
+    # Read the file, and log its release and size before changing anything
     release, rows = prepare(path)
     save(release=release, rows_read=len(rows))
+    # Swap the rows, and log how many left and arrived
     replaced, loaded = replace_release(database_url, table, release, rows)
     save(rows_replaced=replaced, rows_loaded=loaded)
     return loaded
@@ -96,20 +116,23 @@ def logged_run(database_url, source):
 
   The log has its own connection, so undoing failed work doesn't undo its row in the log.
   """
+  # Open the log's own connection, which saves each change straight away
   started = time.monotonic()
   log = psycopg2.connect(database_url)
   log.autocommit = True
   try:
+    # Add the row, then run the block
     save = partial(update_run, log, start_run(log, source))
     try:
       yield save
     except BaseException as error:
-      # Also covers Ctrl+C, so a stopped run isn't left as running
+      # Mark the run as failed. This also covers Ctrl+C, so a stopped run isn't left as running
       save(
         status="failed", error=describe_error(error),
         duration_seconds=time.monotonic() - started,
       )
       raise
+    # Mark the run as succeeded
     save(status="succeeded", duration_seconds=time.monotonic() - started)
   finally:
     log.close()
@@ -153,17 +176,25 @@ def start_run(log, source):
 
 
 def update_run(log, run_id, **values):
-  """Save the given columns on one run in the log."""
+  """Save the given columns, such as rows_read=10, on one run in the log."""
+  # Set only the columns that were given, and leave the others as they are
   columns = ", ".join(f"{column} = %s" for column in values)
   with log.cursor() as cur:
     cur.execute(f"UPDATE pipeline_runs SET {columns} WHERE run_id = %s", (*values.values(), run_id))
 
 
 def replace_release(database_url, table, release, rows):
-  """Swap one release for the given rows, and return how many rows left and arrived."""
+  """Takes the database address, a raw table, a release and its new rows.
+
+  Swaps the release's old rows for the new ones, and returns how many rows left and how many
+  arrived. Other releases stay, so an older result can be built again.
+  """
+  # Stop if the file had no rows, which would only delete the old ones
   if rows.empty:
     raise ValueError(f"No rows to load into {table}")
 
+  # Turn the rows into CSV text in memory, because Postgres loads that much faster than one
+  # row at a time
   rows = rows.assign(release=release)
   buffer = io.StringIO()
   rows.to_csv(buffer, index=False, lineterminator="\n")
@@ -175,7 +206,11 @@ def replace_release(database_url, table, release, rows):
     with conn, conn.cursor() as cur:
       # A second load of the same table waits here instead of adding the rows twice
       cur.execute(f"LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE")
+
+      # Stop if the file's columns have changed
       check_columns(cur, table, rows)
+
+      # Delete this release's old rows, then add the new ones
       cur.execute(f"DELETE FROM {table} WHERE release = %s", (release,))
       replaced = cur.rowcount
       columns = ", ".join(rows.columns)
@@ -187,14 +222,18 @@ def replace_release(database_url, table, release, rows):
 
 def check_columns(cur, table, rows):
   """Raise an error when a file has gained or lost a column since the table was made."""
+  # Read the table's column names without reading any rows
   cur.execute(f"SELECT * FROM {table} LIMIT 0")
   expected = {column.name for column in cur.description}
+  # Name the columns that are in only one of the two
   if set(rows.columns) != expected:
     changed = ", ".join(sorted(set(rows.columns) ^ expected))
     raise ValueError(f"The columns don't match {table}: {changed}")
 
 
 def main():
+  """Takes a source and the address in DB_URL, and loads that one source by hand."""
+  # Read which source to load from the command
   parser = argparse.ArgumentParser(description="Load a source file into its raw table.")
   sources = parser.add_subparsers(dest="source", required=True)
   wages = sources.add_parser("wages", help="load a BLS zip from data/raw")
@@ -203,10 +242,11 @@ def main():
   sources.add_parser("definitions", help="load occupation_definitions.csv from data/raw")
   args = parser.parse_args()
 
-  # A DB_URL that is already set wins over the one in the file
+  # Get the database address. A DB_URL that is already set wins over the one in the file
   load_dotenv(DATA_DIR.parent / "backend" / "db_info.env")
   database_url = os.environ["DB_URL"].strip()
 
+  # Load the source from data/raw. Prices are downloaded there first
   if args.source == "wages":
     path = RAW_DIR / f"oesm{args.year % 100:02d}ma.zip"
     loaded = load_file(database_url, WAGE_TABLE, prepare_wages, path)

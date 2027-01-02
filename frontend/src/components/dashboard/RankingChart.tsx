@@ -35,6 +35,7 @@ interface ThProps {
   style?: React.CSSProperties;
 }
 
+// a column heading that sorts the table when clicked. Its arrow shows the current order
 function Th({ children, reversed, sorted, onSort, style }: ThProps) {
   const Icon = sorted ? (reversed ? IconChevronUp : IconChevronDown) : IconSelector;
   return (
@@ -53,7 +54,7 @@ function Th({ children, reversed, sorted, onSort, style }: ThProps) {
   );
 }
 
-// search function to filter data based on cbsa name
+// returns the rows whose metro name has the search text in it, in capitals or not
 function filterData(data: RowData[], search: string) {
   const query = search.toLowerCase().trim();
   return data.filter((item) =>
@@ -61,7 +62,7 @@ function filterData(data: RowData[], search: string) {
   );
 }
 
-// sort function to sort data based on score or cbsa name
+// returns the rows sorted by the chosen column, and then only the ones that match the search
 function sortData(
   data: RowData[],
   payload: {
@@ -72,10 +73,12 @@ function sortData(
 ) {
   const { sortBy } = payload;
 
+  // keep the order from best to worst until a visitor picks a column
   if (!sortBy) {
     return filterData(data, payload.search);
   }
 
+  // sort a copy, because sorting changes the list it is given
   return filterData(
     [...data].sort((a, b) => {
       const aValue = a[sortBy];
@@ -101,7 +104,13 @@ function sortData(
   );
 }
 
-
+/**
+ * Takes the dashboard's data and the score to rank by, and shows a table of every metro that
+ * has that score, from best to worst.
+ *
+ * The chosen metro's row is highlighted, so visitors can see where it stands and which metros
+ * beat it. They can search by metro name and sort by any column.
+ */
 export default function RankingChart(
   {dashboardData, 
     scoreType,
@@ -111,7 +120,7 @@ export default function RankingChart(
   const [sortBy, setSortBy] = useState<keyof RowData | null>(null);
   const [reverseSortDirection, setReverseSortDirection] = useState(false);
 
-  // filter out missing scores, sort by score, then convert to table row format.
+  // leave out metros without this score, put the rest from best to worst, and number them
   const data: RowData[] = dashboardData.all_cbsa
     .filter((cbsa) => cbsa[scoreType] !== null)
     .sort((a, b) => b[scoreType] - a[scoreType])
@@ -125,16 +134,20 @@ export default function RankingChart(
   // worked out on every render so the rows always match the current occupation
   const sortedData = sortData(data, { sortBy, reversed: reverseSortDirection, search });
 
+  // sorts by the clicked column, or turns the order around when it is clicked again
   const setSorting = (field: keyof RowData) => {
     const reversed = field === sortBy ? !reverseSortDirection : false;
     setReverseSortDirection(reversed);
     setSortBy(field);
   };
   
+  // keeps the search text as the visitor types
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(event.currentTarget.value);
   };
 
+  // make a table row for each metro. The id lets the "Find My Area" button scroll to the
+  // chosen one
   const rows = sortedData.map((row) => (
     <Table.Tr 
     key={row.cbsa_code}

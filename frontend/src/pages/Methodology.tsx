@@ -11,9 +11,16 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import rehypeSlug from "rehype-slug";
 
+/**
+ * Takes nothing, and shows how the data is cleaned and how each score is worked out.
+ *
+ * The text is in MethodologyContent.md, so it can be edited without touching this code. The
+ * plugins turn its formulas into math and give each heading an id, which the table of contents
+ * uses to scroll to it.
+ */
 export function Methodology() {
 
-  // handles scrolling to proper section when TOC section clicked
+  // scrolls to a section when its name is clicked in the table of contents
   const scrollToSection = (id: string) => {
 
     const element = document.getElementById(id);

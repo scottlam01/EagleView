@@ -1,18 +1,20 @@
--- create tables --
+-- Creates the four tables the website reads. The refresh fills them.
 
--- parent
+-- one row per metro. jobs points at this table, so it has to exist first
 CREATE TABLE areas (
 	cbsa_code BIGINT PRIMARY KEY,
 	area_title TEXT,
 	prim_state TEXT
 );
--- parent
+-- one row per occupation. jobs points at this one too
 CREATE TABLE occupations (
 	occ_code TEXT PRIMARY KEY,
 	occ_title TEXT,
 	definition TEXT
 );
--- child of areas and occupations
+-- one row per occupation in each metro, with how many people work in it and what they earn.
+-- h_ is hourly pay, a_ is yearly pay, and pct25 is the wage that 25% of workers earn less than.
+-- An empty value means BLS hid it
 CREATE TABLE jobs (
 	cbsa_code BIGINT,
 	occ_code TEXT,
@@ -39,8 +41,8 @@ CREATE TABLE jobs (
 	FOREIGN KEY (occ_code) 
 		REFERENCES occupations(occ_code)
 );
--- no foreign key constraint for rpp.cbsa_code -> areas.cbsa_code 
--- some CBSA codes may not exist in the areas table and vice versa
+-- one row per metro with its price levels, where 100 is the U.S. average.
+-- This doesn't point at areas, because BEA and BLS don't cover exactly the same metros
 CREATE TABLE rpp (
 	cbsa_code BIGINT PRIMARY KEY,
 	rpp_all FLOAT,

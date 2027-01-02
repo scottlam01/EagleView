@@ -14,14 +14,14 @@ from scoring import (
   percentile
 )
 
-# has to run before the app is created, so its requests are covered
+# Start this before the app is created, or Sentry would miss errors in its requests
 start_error_tracking()
 
 app = FastAPI()
 
+# Let the live site and a local copy of it call this API. Browsers block a page from reading
+# another address's data unless that address allows it
 app.add_middleware(
-# Allows frontend (React on localhost:5173) to communicate with 
-# this backend API from a different origin (different ports)
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
@@ -32,16 +32,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# base route tests to see if running
 @app.get("/")
 def root():
+  """Return a short message, to show that the API is running."""
   return {"message": "server is running"}
 
 # ======= Routes =======
 # -- Occupations --
-# search for occupations by title
 @app.get("/occupations")
 def get_jobs(q: str):
+  """Takes the text typed into the occupation search box.
+
+  Returns the code and title of every occupation with that text in its title, in
+  alphabetical order. The search box shows them as suggestions.
+  """
+  # Look for the text anywhere in the title, in capitals or not
   with get_cursor() as cur:
     cur.execute("""
         SELECT DISTINCT occ_code, occ_title
@@ -51,20 +56,27 @@ def get_jobs(q: str):
     """, (f"%{q}%",))
     results = cur.fetchall()
 
+  # Name the fields, so the frontend doesn't depend on the order of the columns
   return [
     {"occ_code": r[0], "occ_title": r[1]}
     for r in results
   ]
 
 # -- Cities --
-# cities by area_title
 @app.get("/areas")
 def get_areas(q: str):
-  # Check if user typed a full state name
+  """Takes the text typed into the metro search box.
+
+  Returns the code and name of the matching metros, for the search box to suggest. A full
+  state name lists every metro in that state. Any other text is looked up in the metro
+  names, which only have the state's abbreviation.
+  """
+  # Check whether the text is a full state name
   search = q.lower().strip()
   state = STATE_MAP.get(search)
 
   with get_cursor() as cur:
+    # List the whole state. A metro that crosses a border is only listed under its main state
     if state:
       cur.execute("""
           SELECT cbsa_code, area_title
@@ -72,6 +84,7 @@ def get_areas(q: str):
           WHERE prim_state = %s
           ORDER BY area_title;
       """, (state,))
+    # Otherwise find up to 10 metros with the text in their name
     else:
       cur.execute("""
           SELECT cbsa_code, area_title
@@ -81,6 +94,7 @@ def get_areas(q: str):
       """, (f"%{q}%",))
     results = cur.fetchall()
 
+  # Name the fields, as in the occupation search
   return [
       {"cbsa_code": r[0], "area_title": r[1]}
       for r in results
@@ -89,7 +103,12 @@ def get_areas(q: str):
 # -- Validate user's input when clicking search --
 @app.get("/validate_search")
 def validate_search(cbsa_code: str, occ_code: str):
+  """Takes the metro and the occupation picked in the search boxes.
 
+  Returns true if the data has that occupation in that metro, and false if not. The search
+  page asks this first, so it doesn't open a dashboard that has nothing to show.
+  """
+  # Ask only whether a row exists, because the dashboard loads the numbers itself
   with get_cursor() as cur:
     cur.execute("""
         SELECT EXISTS (
@@ -112,6 +131,7 @@ def get_data_status():
   (such as 2025-05), its price year, and when it finished, in UTC. All three are None when
   no update is logged, because a database can have the site's tables before it has a log.
   """
+  # Find the newest update that worked
   with get_cursor() as cur:
     try:
       cur.execute("""
@@ -130,6 +150,7 @@ def get_data_status():
       # Caught in here so the connection is kept. It has no transaction to break
       run = None
 
+  # Use empty values when there is no update to report
   wage_release, price_year, updated_at = run or (None, None, None)
 
   return {
@@ -141,9 +162,16 @@ def get_data_status():
 # -- Dashboard --
 @app.get("/dashboard/{occ_code}/{cbsa_code}")
 def get_detail_data(occ_code: str, cbsa_code: int):
+  """Takes an occupation code and a metro code, and returns everything the dashboard shows.
 
+  The result has three parts: the metro's own numbers, its scores, and every metro that has
+  the occupation, for the charts and the rankings. The scores are worked out here on each
+  request, because they compare a metro with all the others for the same occupation. Returns
+  a 404 error when the metro has no data for the occupation.
+  """
   with get_cursor() as cur:
-    # 1. Query current CBSA statistics
+    # 1. Get the chosen metro's numbers. The real salary is the median wage adjusted for local
+    # prices, where 100 is the U.S. average. A metro without prices still gets a row
     cur.execute("""
         SELECT
             o.occ_title,
@@ -180,7 +208,8 @@ def get_detail_data(occ_code: str, cbsa_code: int):
 
     q1row = cur.fetchone()
 
-    # 2. Query all CBSA statistics for charting/scoring
+    # 2. Get the same occupation in every metro, for the scores, the charts and the rankings.
+    # Skip this when the chosen metro has no data, because the request ends in an error
     q2rows = []
     if q1row:
       cur.execute("""
@@ -213,11 +242,12 @@ def get_detail_data(occ_code: str, cbsa_code: int):
 
       q2rows = cur.fetchall()
 
+  # Tell the frontend there is nothing to show
   if not q1row:
     raise HTTPException(status_code=404, detail="No data found")
 
+  # Turn each row into named fields, grouped the way the scores use them
   data = []
-
   for row in q2rows:
     data.append({
       "cbsa_code": row[0],
@@ -242,15 +272,13 @@ def get_detail_data(occ_code: str, cbsa_code: int):
       }
     })
 
-  
-
-  # Calculate scores for every CBSA
+  # Score every metro. The opportunity score goes last, because it uses the other three
   data = calculate_demand_score(data)
   data = calculate_salary_score(data)
   data = calculate_cost_score(data)
   data = calculate_opportunity_score(data)
 
-  # Calculate percentiles
+  # List each kind of score on its own, to rank the metros against each other
   demand_scores = [
       city["demand_score"]
       for city in data
@@ -271,7 +299,7 @@ def get_detail_data(occ_code: str, cbsa_code: int):
       for city in data
   ]
 
-  # Adds percentile data to all cbsa_data
+  # Give each metro its four percentiles, which say how many percent of metros score lower
   for city in data:
       city["demand_percentile"] = percentile(
           city["demand_score"],
@@ -293,13 +321,13 @@ def get_detail_data(occ_code: str, cbsa_code: int):
           opportunity_scores
       )
 
-
-  # Find selected CBSA scores
+  # Pick out the chosen metro's scores
   current_scores = next(
       city for city in data
       if city["cbsa_code"] == cbsa_code
   )
 
+  # Send it all together, so the page can compare the metros without asking again
   return {
     "cur_cbsa": {
         "cbsa_code": cbsa_code,

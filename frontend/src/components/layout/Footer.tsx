@@ -1,5 +1,9 @@
 import styles from './Footer.module.css';
 
+/**
+ * Takes nothing, and shows the bottom of every page: which data the site uses, and who built it.
+ * The years in the data note are typed in by hand, so they need an update with each new release.
+ */
 export default function Footer () {
   return (
     <div>

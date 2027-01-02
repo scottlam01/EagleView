@@ -32,10 +32,18 @@ function formatNumber(
   return value.toFixed(decimals);
 }
 
+/**
+ * Takes the dashboard's data and shows the five main numbers for the chosen metro.
+ *
+ * They are the median salary, the salary adjusted for local prices, total jobs, jobs per 1,000
+ * and the cost index, each with a line that explains it. When BLS hid the wage, the line says
+ * why the salary is missing, so N/A doesn't look like a mistake.
+ */
 export default function HighlightsCard({
   dashboardData,
 }: HighlightsCardProps){
 
+  // without a median wage there is no adjusted salary either, so both explanations change
   const isWageMissing = dashboardData.cur_cbsa.a_median === null;
 
   return (

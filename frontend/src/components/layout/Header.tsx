@@ -4,10 +4,15 @@ import Searchbar from '../../components/search/Searchbar';
 import { useNavigate } from "react-router-dom";
 import { Button } from '@mantine/core';
 
+/**
+ * Takes nothing, and shows the top of the dashboard and methodology pages: the logo, the search
+ * boxes and a button to the methodology. Visitors can start a new search from either page.
+ */
 export default function Header () {
 
   const navigate = useNavigate();
 
+  // goes back to the first page
   const handleLogoClick = () => {
     navigate("/");
   };

@@ -1,4 +1,4 @@
--- One row per area, price line and year in this build's BEA release
+-- One row per area and price line, for the BEA release and year that this build uses
 select
   geo_fips::bigint as cbsa_code,
   line_code,

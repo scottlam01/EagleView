@@ -13,16 +13,24 @@ type ScoreCardProps = {
 
 type Tab = "Demand" | "Salary" | "Cost";
 
+/**
+ * Takes the dashboard's data and shows the demand, salary and cost scores, one tab at a time.
+ *
+ * Each tab says how many percent of metros the chosen one beats, and ranks all of them in a
+ * table. When a score is missing, the tab says why instead.
+ */
 export default function ScoreCard({
   dashboardData,
 }: ScoreCardProps) {
 
+  // the demand tab is open first
   const tabs: Tab[] = ["Demand", "Salary", "Cost"];
   const [selectedTab, setSelectedTab] = useState<
     "Demand" | "Salary" | "Cost"
   >("Demand");
 
-  // check if score is available for the selected tab
+  // check whether the chosen metro has the score on this tab. Without one it isn't in the
+  // table, so the "Find My Area" button is turned off
   const isScoreAvailable =
   selectedTab === "Demand"
     ? dashboardData.scores.demand_score !== null
@@ -32,6 +40,7 @@ export default function ScoreCard({
 
   return (
   <Card className={styles.scoreCard}>
+    {/* the tabs, and the button that scrolls to the chosen metro in the table */}
     <div className={styles.tabsContainer}>
       <SegmentedControl
         radius="xl"
@@ -72,6 +81,7 @@ export default function ScoreCard({
     </div>
     
 
+    {/* demand tab */}
     {selectedTab === "Demand" && (
       <div className={styles.scoreCardContent}>
         <div className={styles.areaTitle}>
@@ -86,6 +96,7 @@ export default function ScoreCard({
       </div>
     )}
 
+    {/* salary tab. A missing score is explained in more detail, because BLS hides some wages */}
     {selectedTab === "Salary" && (
       <div className={styles.scoreCardContent}>
         <div className={styles.areaTitle}>
@@ -100,6 +111,7 @@ export default function ScoreCard({
       </div>
     )}
 
+    {/* cost tab */}
     {selectedTab === "Cost" && (
       <div className={styles.scoreCardContent}>
         <div className={styles.areaTitle}>

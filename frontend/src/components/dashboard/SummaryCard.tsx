@@ -9,6 +9,13 @@ type SummaryCardProps = {
   area: string;
 };
 
+/**
+ * Takes the dashboard's data and shows which occupation and metro the page is about, what the
+ * work involves, and how old the data is.
+ *
+ * The names come from the API and not from the search boxes, so they are also right when
+ * someone opens the page from a link.
+ */
 export default function SummaryCard({
   dashboardData,
 }: SummaryCardProps) {

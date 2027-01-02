@@ -1,4 +1,6 @@
 -- One row per metro and occupation in this build's BLS release, with real numbers
+
+-- The columns to turn from text into numbers
 {% set numbers = [
   'tot_emp', 'jobs_1000', 'loc_quotient',
   'h_mean', 'a_mean',
@@ -6,6 +8,7 @@
   'a_pct10', 'a_pct25', 'a_median', 'a_pct75', 'a_pct90'
 ] %}
 
+-- published_number leaves a value empty when BLS hid it
 select
   area::bigint as cbsa_code,
   area_title,
