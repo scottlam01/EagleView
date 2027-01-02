@@ -15,3 +15,19 @@
 .text {
   text-align: center;
 }
+
+/* Over the home page's sky, in the page's own text color */
+.clear {
+  position: relative;
+  padding: 0 1.25rem;
+}
+
+.clear .footer,
+.clear .dataDisclaimer {
+  background-color: transparent;
+  color: var(--ink);
+}
+
+.clear a {
+  color: inherit;
+}

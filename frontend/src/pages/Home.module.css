@@ -1,22 +1,248 @@
-.hero {
-  display: grid;
-  justify-content: center;
-  align-content: start;
+/* Telling the browser that these are colors lets it fade them. Without this they jump when the
+   theme changes */
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1E293B;
+}
 
-  row-gap: 4rem; 
-  padding-top: 25vh; 
-  min-height: 90vh;
+@property --quiet {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #475569;
+}
+
+@property --hint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #64748B;
+}
+
+@property --panel {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #FFFFFF;
+}
+
+@property --panel-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #F1F5F9;
+}
+
+@property --line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #E2E8F0;
+}
+
+@property --focus {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0284C7;
+}
+
+@property --action {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #EA580C;
+}
+
+@property --action-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #C2410C;
+}
+
+@property --active {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #C2410C;
+}
+
+@property --on-action {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #FFFFFF;
+}
+
+@property --menu-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #FFFFFF80;
+}
+
+@property --shadow-color {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #5B3D2A40;
+}
+
+/* The colors for the whole page, including the search box. Light first, then dark */
+.page {
+  --ink: #1E293B;
+  --quiet: #475569;
+  --hint: #64748B;
+  --panel: #FFFFFF;
+  --panel-hover: #F1F5F9;
+  --line: #E2E8F0;
+  --focus: #0284C7;
+  --action: #EA580C;
+  --action-hover: #C2410C;
+  --active: #C2410C;
+  --on-action: #FFFFFF;
+  --menu-hover: #FFFFFF80;
+  --shadow-color: #5B3D2A40;
+  --shadow: 0 12px 40px var(--shadow-color);
+  color-scheme: light;
+
+  /* Fade the colors themselves, so everything that uses one changes together. Hover colors still
+     change at once, because hovering picks a different color and doesn't change these */
+  transition:
+    --ink 0.6s, --quiet 0.6s, --hint 0.6s, --panel 0.6s, --panel-hover 0.6s, --line 0.6s,
+    --focus 0.6s, --action 0.6s, --action-hover 0.6s, --on-action 0.6s, --menu-hover 0.6s,
+    --shadow-color 0.6s, --active 0.6s;
+
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100svh;
+  color: var(--ink);
+  /* Shows before the sky is drawn, and stays if the browser can't draw it */
+  background: linear-gradient(
+    #70BBCF 0, #AAD7E8 28%, #FFF 54%, #FEF3C0 60%, #F5CDA6 74%, #B59E92 100%
+  ) fixed;
+}
+
+.page[data-theme='dark'] {
+  --ink: #F8FAFC;
+  --quiet: #A3B3CA;
+  --hint: #A3B3CA;
+  --panel: #16233A;
+  --panel-hover: #223453;
+  --line: #334663;
+  --focus: #FDBA74;
+  --action: #FB923C;
+  --action-hover: #FDBA74;
+  --active: #FB923C;
+  --on-action: #1E293B;
+  --menu-hover: #FFFFFF1F;
+  --shadow-color: #02081566;
+  color-scheme: dark;
+
+  background: linear-gradient(
+    #13223A 0, #1A2E52 35%, #2B4070 54%, #46546F 62%, #333F57 80%, #222B3D 100%
+  ) fixed;
+}
+
+/* With no sky, the plain background can't fade, so the colors and the logo change at once along
+   with it. If only they faded, they would be hard to see on the new background for a moment */
+.page[data-has-sky='false'],
+.page[data-has-sky='false'] .logo img {
+  transition: none;
+}
+
+/* Keep everything except the sky in front of it */
+.menu,
+.hero {
+  position: relative;
+}
+
+.hero {
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: clamp(1rem, 7svh, 5rem) 1.25rem 2rem;
+}
+
+.menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 1rem 1.5rem;
+}
+
+.menuItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  /* The search box gives every button on the page a small fixed size, so undo that here */
+  width: auto;
+  height: 44px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background-color: var(--menu-hover);
+}
+
+/* the page's text color, because the usual focus color is too faint against the light sky */
+.menuItem:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .logo {
-  justify-self: center;
-  width: 35rem;
+  position: relative;
+  width: min(36rem, 86vw);
+  aspect-ratio: 890 / 220;
 }
 
-.initialSearchNote {
-  margin-top: -2rem;
-  font-size: 0.8rem;
-  color: #6b7280;
+.logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  transition: opacity 0.6s;
+}
+
+.logoDark,
+.page[data-theme='dark'] .logoLight {
+  opacity: 0;
+}
+
+.page[data-theme='dark'] .logoDark {
+  opacity: 1;
+}
+
+.tagline {
+  margin: 1.5rem 0 2rem;
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.searchNote {
+  max-width: 44rem;
+  margin-top: 1rem;
+  font-size: 0.95rem;
   text-align: center;
 }
 
+@media (max-width: 40rem) {
+  .menu {
+    gap: 0;
+    padding: 0.75rem 0.25rem;
+  }
+
+  .menuItem {
+    gap: 0.35rem;
+    padding: 0 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .logo img {
+    transition: none;
+  }
+}
